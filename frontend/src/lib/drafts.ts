@@ -1,0 +1,80 @@
+import { useCallback, useSyncExternalStore } from 'react';
+
+/**
+ * Unsaved editor text, kept per project and file in this browser, so moving to another
+ * file (or reloading) never loses typing. It is a per-viewer convenience: the server
+ * only sees text when the author saves it. Storage can be unavailable (private windows),
+ * so every access is guarded and the editor still works without it.
+ */
+const PREFIX = 'skai:unsaved:';
+const listeners = new Set<() => void>();
+const key = (pid: string, path: string) => `${PREFIX}${pid}:${path}`;
+
+function notify(): void {
+  listeners.forEach((l) => l());
+}
+
+function subscribe(l: () => void): () => void {
+  listeners.add(l);
+  return () => {
+    listeners.delete(l);
+  };
+}
+
+export function readUnsaved(pid: string, path: string): string | null {
+  try {
+    return localStorage.getItem(key(pid, path));
+  } catch {
+    return null;
+  }
+}
+
+export function writeUnsaved(pid: string, path: string, text: string | null): void {
+  try {
+    if (text === null) localStorage.removeItem(key(pid, path));
+    else localStorage.setItem(key(pid, path), text);
+  } catch {
+    // Without storage the text lives only while the file is open.
+  }
+  notify();
+}
+
+/** A renamed project has a new id: its unsaved text moves with it. */
+export function moveUnsaved(fromPid: string, toPid: string): void {
+  try {
+    const start = `${PREFIX}${fromPid}:`;
+    const keys: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k?.startsWith(start)) keys.push(k);
+    }
+    for (const k of keys) {
+      const text = localStorage.getItem(k);
+      if (text !== null) localStorage.setItem(key(toPid, k.slice(start.length)), text);
+      localStorage.removeItem(k);
+    }
+  } catch {
+    // Without storage there is nothing to move.
+  }
+  notify();
+}
+
+function unsavedList(pid: string): string {
+  try {
+    const start = `${PREFIX}${pid}:`;
+    const paths: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k?.startsWith(start)) paths.push(k.slice(start.length));
+    }
+    return paths.sort().join('\n');
+  } catch {
+    return '';
+  }
+}
+
+/** Paths in this project with unsaved text, for the file tree. */
+export function useUnsavedPaths(pid: string): Set<string> {
+  const list = useSyncExternalStore(subscribe, useCallback(() => unsavedList(pid), [pid]));
+  return new Set(list ? list.split('\n') : []);
+}

@@ -1,0 +1,276 @@
+import { useEffect, useMemo, useState, type ComponentProps, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Link, useParams } from 'react-router';
+import { AlertTriangle, Bot, ChevronDown, ChevronRight, Eye, GitPullRequestArrow, Loader2, MessageSquare } from 'lucide-react';
+import type { ProjectFileNode } from '@skai/shared';
+import type { ProjectState } from '@skai/shared';
+import { api } from '../api/client';
+import { TopBar } from '../components/TopBar';
+import { FileTree } from '../components/FileTree';
+import { FileEditor } from '../components/FileEditor';
+import { MergePage } from '../components/merge/MergePage';
+import { mergeClient } from '../components/merge/mergeClient';
+import { ChatDrawer, type ChatPrefill } from '../components/ChatDrawer';
+import { ProjectSettings } from '../components/ProjectSettings';
+import { OutputMenu, ProjectMenu } from '../components/ProjectActions';
+import { AgentsPanel } from '../components/AgentsPanel';
+import { JobsMenu } from '../components/Jobs';
+import { useUnsavedPaths } from '../lib/drafts';
+import { useRefreshOnChange } from '../lib/followChanges';
+import { ViewpointDialog } from '../components/ViewpointDialog';
+import { Badge, Button, ErrorNote, usd } from '../components/ui';
+import { useRememberedFlag } from '../lib/remembered';
+
+const MERGE_VIEW = '::merge';
+const AGENTS_VIEW = '::agents';
+/** How often the project (and its merge) is read: often while a merge runs, and still now and then when none does, so the page always reflects the merge. */
+const RUNNING_POLL_MS = 1500;
+const IDLE_POLL_MS = 5000;
+
+function firstFile(nodes: ProjectFileNode[], path: string): string | null {
+  for (const n of nodes) {
+    if (n.path === path) {
+      if (n.kind === 'file') return n.path;
+      const files = n.children.filter((c) => c.kind === 'file');
+      // A draft opens at its first chapter; a run or archive folder at its latest file.
+      return (n.path.endsWith('/draft') ? files[0] : files.at(-1))?.path ?? null;
+    }
+    if (path.startsWith(`${n.path}/`)) return firstFile(n.children, path);
+  }
+  return null;
+}
+
+export function ProjectScreen() {
+  const { pid = '' } = useParams();
+  const [view, setView] = useState<string>(MERGE_VIEW);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [viewpointOpen, setViewpointOpen] = useState(false);
+  const client = useMemo(() => mergeClient(pid), [pid]);
+
+  const project = useQuery({
+    queryKey: ['project', pid],
+    queryFn: () => api.project(pid),
+    refetchInterval: (q) => (q.state.data?.merge.state === 'running' ? RUNNING_POLL_MS : IDLE_POLL_MS),
+  });
+  const tree = useQuery({ queryKey: ['tree', pid], queryFn: () => api.tree(pid) });
+  // A new version (an accepted merge) adds files the tree has not loaded yet.
+  useRefreshOnChange(project.data?.latestVersion, tree.refetch);
+
+  const pendingPaths = useMemo(
+    () => new Set((project.data?.changeSet?.intents ?? []).filter((i) => !i.dropped && i.path).map((i) => i.path ?? '')),
+    [project.data],
+  );
+
+  const unsavedPaths = useUnsavedPaths(pid);
+  const [chatOpen, setChatOpen] = useRememberedFlag('skai:chat-open', true);
+  const [chatPrefill, setChatPrefill] = useState<ChatPrefill | null>(null);
+  const askProducer = (text: string) => {
+    setChatOpen(true);
+    setChatPrefill((p) => ({ text, seq: (p?.seq ?? 0) + 1 }));
+  };
+
+  // The tab title says when a long merge needs the author, so they can wait elsewhere.
+  const merge = project.data?.merge;
+  const tabTitle = project.data ? `${merge?.state === 'running' ? 'Merging… · ' : merge?.needsAuthor ? 'Needs you · ' : ''}${project.data.id.split('/').pop()} · SkAIWriter` : 'SkAIWriter';
+  useEffect(() => {
+    document.title = tabTitle;
+    return () => {
+      document.title = 'SkAIWriter';
+    };
+  }, [tabTitle]);
+
+  const openFile = (path: string) => {
+    const target = tree.data ? firstFile(tree.data, path) : null;
+    setView(target ?? path);
+  };
+
+  // A failed poll keeps the last good screen (review fault 5); only a project that never loaded shows the error.
+  if (project.error && !project.data) {
+    return (
+      <div className="p-8">
+        <ErrorNote error={project.error} />
+        <Link to="/" className="mt-4 inline-block text-sm text-accent">
+          Back to projects
+        </Link>
+      </div>
+    );
+  }
+  const p = project.data;
+  // The project's own name, never the working title: a copy keeps the title, so two projects looked alike.
+  const name = p?.id.split('/').pop() ?? '…';
+  const workingTitle = p?.meta.fields.workingTitle?.trim();
+  const title = workingTitle && workingTitle !== name ? `${name} (working title: ${workingTitle})` : name;
+
+  return (
+    <div className="flex h-full flex-col">
+      <TopBar
+        end={
+          <>
+            {p && p.missingFields.length > 0 && (
+              <Button size="sm" variant="ghost" className="text-warn" onClick={() => setSettingsOpen(true)} title={`Needed before any prose: ${p.missingFields.map((f) => f.label).join(', ')}`}>
+                <AlertTriangle size={14} /> Needs {p.missingFields.length} field{p.missingFields.length > 1 ? 's' : ''}
+              </Button>
+            )}
+            <JobsMenu pid={pid} onOpenFile={openFile} />
+            {p && <CostMeter project={p} onOpen={() => setSettingsOpen(true)} />}
+            {p && <OutputMenu pid={pid} project={p} onOpenFile={openFile} onAskProducer={askProducer} />}
+            {p && <ProjectMenu pid={pid} project={p} onSettings={() => setSettingsOpen(true)} />}
+          </>
+        }
+      >
+        <Link to="/" className="shrink-0 text-sm text-muted hover:text-ink">
+          / Projects
+        </Link>
+        <span className="truncate text-sm font-medium" title={title}>
+          / {name}
+        </span>
+        {p && <Badge>{p.latestVersion ? `v${String(p.latestVersion).padStart(4, '0')}` : 'no version yet'}</Badge>}
+      </TopBar>
+
+      <div className="flex min-h-0 flex-1">
+        <nav className="flex w-60 shrink-0 flex-col overflow-y-auto border-r border-line bg-surface">
+          <div className="space-y-0.5 p-2">
+            {p && <MergeNav project={p} active={view === MERGE_VIEW} onSelect={() => setView(MERGE_VIEW)} />}
+            <NavItem icon={<Bot size={15} />} label="Agents" active={view === AGENTS_VIEW} onSelect={() => setView(AGENTS_VIEW)} />
+            <NavItem icon={<Eye size={15} />} label="Ask a character" hint="Interview a character from their own point of view" onSelect={() => setViewpointOpen(true)} />
+          </div>
+          {tree.data && <ProjectFiles tree={tree.data} version={p?.latestVersion ?? 0} selected={view} pendingPaths={pendingPaths} unsavedPaths={unsavedPaths} onSelect={setView} />}
+        </nav>
+        <main className="min-w-0 flex-1 overflow-y-auto">
+          {project.error && p && <p className="border-b border-line bg-sunken px-4 py-1.5 text-xs text-muted">Lost touch with the SkAIWriter server; retrying. What you see may be out of date.</p>}
+          {p && view === MERGE_VIEW && (
+            <MergePage
+              pid={pid}
+              record={p.merge}
+              client={client}
+              onChanged={async () => {
+                await project.refetch();
+                await tree.refetch();
+              }}
+              onOpenFile={openFile}
+              onAskProducer={askProducer}
+            />
+          )}
+          {view === AGENTS_VIEW && <AgentsPanel pid={pid} onOpenFile={openFile} />}
+          {!view.startsWith('::') && <FileEditor pid={pid} path={view} onOpenMerge={() => setView(MERGE_VIEW)} />}
+        </main>
+        {chatOpen ? (
+          <div className="w-[380px] shrink-0">
+            <ChatDrawer pid={pid} prefill={chatPrefill} onOpenMerge={() => setView(MERGE_VIEW)} onHide={() => setChatOpen(false)} />
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setChatOpen(true)}
+            title="Show the Producer chat"
+            className="flex w-10 shrink-0 flex-col items-center gap-2 border-l border-line bg-surface pt-3 text-muted hover:text-ink"
+          >
+            <MessageSquare size={16} />
+            <span className="text-xs [writing-mode:vertical-rl]">Producer</span>
+          </button>
+        )}
+      </div>
+
+      {settingsOpen && p && <ProjectSettings pid={pid} project={p} onClose={() => setSettingsOpen(false)} />}
+      {viewpointOpen && (
+        <ViewpointDialog
+          pid={pid}
+          onClose={() => setViewpointOpen(false)}
+          onOpenFile={(path) => {
+            setViewpointOpen(false);
+            void tree.refetch().then(() => openFile(path));
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function CostMeter({ project, onOpen }: { project: ProjectState; onOpen: () => void }) {
+  const c = project.cost;
+  const unpriced = Object.values(c.byModel).some((m) => m.unpriced);
+  const tone = c.overCap ? 'text-danger' : c.overAlert ? 'text-warn' : 'text-muted';
+  const breakdown = Object.entries(c.byModel)
+    .map(([model, m]) => `${model}: ${m.calls} calls, ${usd(m.usd)}${m.unpriced ? ' (unpriced)' : ''}`)
+    .join('\n');
+  return (
+    <button type="button" onClick={onOpen} className={`whitespace-nowrap rounded-md px-2 py-1 text-xs tabular-nums hover:bg-sunken ${tone}`} title={`${breakdown || 'No model calls yet'}\n\nClick to change the spending cap.`}>
+      {usd(c.totalUsd)} / {usd(c.capUsd)}
+      {unpriced && ' +?'}
+    </button>
+  );
+}
+
+function NavItem({ icon, label, hint, active = false, badge, onSelect }: { icon: ReactNode; label: string; hint?: string; active?: boolean; badge?: ReactNode; onSelect: () => void }) {
+  return (
+    <button
+      type="button"
+      title={hint}
+      onClick={onSelect}
+      className={`flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm ${active ? 'bg-accent/15 font-medium text-ink' : 'text-muted hover:bg-sunken hover:text-ink'}`}
+    >
+      {icon}
+      <span className="flex-1 truncate">{label}</span>
+      {badge}
+    </button>
+  );
+}
+
+/** "Merge your changes" is where work turns into a version, so its state shows at a glance, and it is marked when it needs the author. */
+function MergeNav({ project, active, onSelect }: { project: ProjectState; active: boolean; onSelect: () => void }) {
+  const m = project.merge;
+  let badge: ReactNode = null;
+  if (m.state === 'running') badge = <Loader2 size={13} className="animate-spin text-accent" aria-label="Merging" />;
+  else if (m.needsAuthor) badge = <Badge tone="accent">needs you</Badge>;
+  else if (m.state === 'paused') badge = <Badge>paused</Badge>;
+  else if (m.waitingIntentIds.length) badge = <Badge>{m.waitingIntentIds.length}</Badge>;
+  return <NavItem icon={<GitPullRequestArrow size={15} />} label="Merge your changes" active={active} badge={badge} onSelect={onSelect} />;
+}
+
+/** A per-browser layout preference; storage may be unavailable, so it always has a default. */
+function findNode(nodes: ProjectFileNode[], path: string): ProjectFileNode | null {
+  for (const n of nodes) {
+    if (n.path === path) return n;
+    if (path.startsWith(`${n.path}/`)) return findNode(n.children, path);
+  }
+  return null;
+}
+
+const ALL_FILES_KEY = 'skai:all-files-open';
+
+/**
+ * The story first: the current draft and sauce, where the author works. Everything else
+ * (agents, the author's own records, older versions, the trace) is under All files.
+ */
+function ProjectFiles({ tree, version, ...rest }: { tree: ProjectFileNode[]; version: number } & Omit<ComponentProps<typeof FileTree>, 'nodes'>) {
+  const [allOpen, setAllOpen] = useRememberedFlag(ALL_FILES_KEY, false);
+  const toggle = () => setAllOpen(!allOpen);
+  const draft = version ? findNode(tree, `output/v${String(version).padStart(4, '0')}/draft`) : null;
+  const sauce = findNode(tree, 'assistant/sauce');
+  return (
+    <div className="flex-1 border-t border-line">
+      <Section title="Draft" note={version ? `v${String(version).padStart(4, '0')}` : undefined}>
+        {draft?.children.length ? <FileTree nodes={draft.children} {...rest} /> : <p className="px-3 py-1 text-xs text-muted">No draft yet. It appears here when you accept a merge that writes prose.</p>}
+      </Section>
+      <Section title="Sauce">
+        {sauce?.children.length ? <FileTree nodes={sauce.children} {...rest} /> : <p className="px-3 py-1 text-xs text-muted">Characters, places, timeline and plan appear here after the first merge.</p>}
+      </Section>
+      <button type="button" onClick={toggle} className="flex w-full items-center gap-1 px-3 pb-1 pt-4 text-xs font-semibold uppercase tracking-wide text-muted hover:text-ink">
+        {allOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />} All files
+      </button>
+      {allOpen && <FileTree nodes={tree} {...rest} />}
+    </div>
+  );
+}
+
+function Section({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+  return (
+    <div>
+      <div className="flex items-baseline gap-1.5 px-3 pb-1 pt-3 text-xs font-semibold uppercase tracking-wide text-muted">
+        {title}
+        {note && <span className="font-normal normal-case tracking-normal">{note}</span>}
+      </div>
+      {children}
+    </div>
+  );
+}

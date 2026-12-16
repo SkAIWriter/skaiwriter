@@ -1,0 +1,76 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: 248 246 241;
+  --surface: 255 255 255;
+  --sunken: 240 237 230;
+  --line: 222 217 206;
+  --ink: 33 31 28;
+  --muted: 112 106 96;
+  --accent: 154 72 38;
+  --on-accent: 255 255 255;
+  --added: 214 238 214;
+  --removed: 247 216 212;
+  --warn: 176 118 20;
+  --danger: 178 48 40;
+  --ok: 46 125 70;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: 24 23 21;
+    --surface: 33 32 29;
+    --sunken: 19 18 17;
+    --line: 58 55 50;
+    --ink: 236 232 224;
+    --muted: 160 153 141;
+    --accent: 226 132 92;
+    --on-accent: 24 23 21;
+    --added: 36 74 44;
+    --removed: 92 38 34;
+    --warn: 226 172 72;
+    --danger: 240 110 98;
+    --ok: 110 196 130;
+    color-scheme: dark;
+  }
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  @apply bg-bg text-ink font-sans antialiased;
+}
+
+.prose-chat p { @apply my-2; }
+.prose-chat ul { @apply list-disc pl-5 my-2; }
+.prose-chat ol { @apply list-decimal pl-5 my-2; }
+.prose-chat blockquote { @apply border-l-2 border-line pl-3 italic text-muted; }
+.prose-chat code { @apply font-mono text-[0.85em] bg-sunken px-1 rounded; }
+
+.cm-editor { height: 100%; font-size: 15px; }
+.cm-editor .cm-content { font-family: theme('fontFamily.serif'); line-height: 1.65; max-width: 44rem; margin: 0 auto; padding: 2rem 1.5rem 6rem; }
+.cm-editor.cm-focused { outline: none; }
+
+/* Formatted reading view of Markdown files: drafts read like a page, reports like a document. */
+.prose-read { @apply mx-auto max-w-2xl px-8 py-8 font-serif text-[17px] leading-relaxed; }
+.prose-read h1 { @apply mb-4 mt-2 text-3xl font-semibold tracking-tight; }
+.prose-read h2 { @apply mb-2 mt-8 text-xl font-semibold; }
+.prose-read h3 { @apply mb-2 mt-6 text-lg font-semibold; }
+.prose-read p { @apply my-3; }
+.prose-read ul { @apply my-3 list-disc pl-6; }
+.prose-read ol { @apply my-3 list-decimal pl-6; }
+.prose-read li { @apply my-1; }
+.prose-read blockquote { @apply my-4 border-l-2 border-accent/50 pl-4 italic; }
+.prose-read code { @apply rounded bg-sunken px-1 font-mono text-[0.8em]; }
+.prose-read pre { @apply my-3 overflow-x-auto rounded bg-sunken p-3 text-[13px]; }
+.prose-read table { @apply my-4 w-full border-collapse font-sans text-sm; }
+.prose-read th, .prose-read td { @apply border border-line px-2 py-1 text-left align-top; }
+.prose-read hr { @apply my-8 border-line; }
+.prose-read a { @apply text-accent underline; }

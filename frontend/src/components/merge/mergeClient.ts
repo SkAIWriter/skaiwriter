@@ -1,0 +1,22 @@
+import type { MergeActionRequest, MergeChangeText, MergeEstimate, MergeRecord } from '@skai/shared';
+import { api } from '../../api/client';
+
+/**
+ * Everything the merge page asks of the backend. The page takes it as a prop, so its tests drive
+ * it with sample records and a stub, with no server.
+ */
+export interface MergeClient {
+  act: (req: MergeActionRequest) => Promise<MergeRecord>;
+  estimate: (req: Pick<MergeActionRequest, 'action' | 'intentIds' | 'parameters'>) => Promise<MergeEstimate>;
+  change: (path: string) => Promise<MergeChangeText>;
+  setIntentDropped: (intentId: string, dropped: boolean) => Promise<unknown>;
+}
+
+export function mergeClient(pid: string): MergeClient {
+  return {
+    act: (req) => api.mergeAction(pid, req),
+    estimate: (req) => api.mergeEstimate(pid, req),
+    change: (path) => api.mergeChange(pid, path),
+    setIntentDropped: (id, dropped) => api.dropIntent(pid, id, dropped),
+  };
+}

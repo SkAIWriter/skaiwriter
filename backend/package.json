@@ -1,0 +1,36 @@
+{
+  "name": "@skai/backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --clear-screen=false src/main.ts",
+    "start": "tsx src/main.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.14.0",
+    "@google/genai": "3.6.1",
+    "@napi-rs/canvas": "1.1.1",
+    "@skai/shared": "0.1.0",
+    "diff": "8.0.4",
+    "dotenv": "^18.0.10",
+    "fastify": "^5.12.8",
+    "marked": "^15.0.12",
+    "openai": "7.65.0",
+    "pdf-lib": "1.17.1",
+    "pdfjs-dist": "6.5.438",
+    "pino": "^9.14.0",
+    "pino-pretty": "^13.2.0",
+    "puppeteer": "25.18.1",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsx": "^4.23.15",
+    "vitest": "4.1.12"
+  }
+}

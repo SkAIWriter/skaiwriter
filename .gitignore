@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.env
+*.log
+.fake-projects/
+PLAN.md
+CLAUDE.history.md
+.DS_Store
