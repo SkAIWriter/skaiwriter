@@ -4,7 +4,7 @@ Guidance for Claude Code (claude.ai/code) working in this repository.
 
 SkAIWriter is a local, single-user web tool in which one author and a team of AI agents, led by a Producer, develop a written work from idea to publication. `SkAIWriter Requirements Specification.md` is the source of truth for what the product does; its Appendix A (the author's own words) wins over everything else. If a local `PLAN.md` exists (it is not in git), it says what is being built now: read it before starting work and update its Status when you finish.
 
-The author's private projects are never named in this repo. Notes that need them say **Project N**, **Project C** or **Project S**. Circle Pond and Turtle in a Bowl are the public examples.
+The author's private projects are never named in this repo. Notes that need them say **Project N**, **Project C** or **Project S**. Circle Pond and Tortoise in a Bowl are the public examples.
 
 ## Commands
 
