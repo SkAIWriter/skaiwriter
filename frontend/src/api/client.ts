@@ -113,7 +113,7 @@ export const api = {
   saveSnapshot: (pid: string, label: string) => request<{ name: string }>('POST', `${p(pid)}/snapshots`, { label }),
   restoreSnapshot: (pid: string, name: string) =>
     request<{ savedCurrentAs: string }>('POST', `${p(pid)}/snapshots/restore`, { name }),
-  rename: (pid: string, name: string) => request<{ path: string; pid: string }>('POST', `${p(pid)}/rename`, { name }),
+  rename: (pid: string, name: string, workingTitle: boolean) => request<{ path: string; pid: string }>('POST', `${p(pid)}/rename`, { name, workingTitle }),
   clone: (pid: string, name: string) => request<{ path: string; pid: string }>('POST', `${p(pid)}/clone`, { name }),
   pdfBuilds: (pid: string) => request<PdfBuildsState>('GET', `${p(pid)}/pdf-builds`),
   createPdfProfile: (pid: string, name: string, description: string) => request<PdfProfile>('POST', `${p(pid)}/pdf-profiles`, { name, description }),

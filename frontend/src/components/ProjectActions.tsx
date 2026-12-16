@@ -105,7 +105,7 @@ export function ProjectMenu({ pid, project, onSettings }: { pid: string; project
       />
       {open === 'snapshots' && <SnapshotsDialog pid={pid} project={project} onClose={() => setOpen(null)} />}
       {open === 'clone' && <CloneDialog pid={pid} onClose={() => setOpen(null)} />}
-      {open === 'rename' && <RenameDialog pid={pid} current={project.id.split('/').pop() ?? ''} onClose={() => setOpen(null)} />}
+      {open === 'rename' && <RenameDialog pid={pid} current={project.id.split('/').pop() ?? ''} workingTitle={project.meta.fields.workingTitle?.trim() ?? ''} onClose={() => setOpen(null)} />}
     </>
   );
 }
@@ -212,15 +212,19 @@ function SnapshotsDialog({ pid, project, onClose }: { pid: string; project: Proj
   );
 }
 
-function RenameDialog({ pid, current, onClose }: { pid: string; current: string; onClose: () => void }) {
+function RenameDialog({ pid, current, workingTitle, onClose }: { pid: string; current: string; workingTitle: string; onClose: () => void }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [name, setName] = useState(current);
+  // Offered ticked when the title went with the old name, so the two don't drift apart unnoticed.
+  const [alsoTitle, setAlsoTitle] = useState(!workingTitle || workingTitle === current);
+  const titleWouldChange = name.trim() !== workingTitle;
   const rename = useMutation({
-    mutationFn: () => api.rename(pid, name),
+    mutationFn: () => api.rename(pid, name, alsoTitle && titleWouldChange),
     onSuccess: async (res) => {
       moveUnsaved(pid, res.pid);
       await qc.invalidateQueries({ queryKey: ['workspace'] });
+      await qc.invalidateQueries({ queryKey: ['project', res.pid] });
       onClose();
       navigate(`/p/${res.pid}`, { replace: true });
     },
@@ -239,8 +243,15 @@ function RenameDialog({ pid, current, onClose }: { pid: string; current: string;
         </>
       }
     >
-      <p className="mb-3 text-sm text-muted">Renames the project’s folder. Versions, history and costs stay as they are. The working title used in the book is in Settings.</p>
+      <p className="mb-3 text-sm text-muted">Renames the project’s folder. Versions, history and costs stay as they are.</p>
       <TextField label="Name" value={name} onChange={setName} autoFocus />
+      {titleWouldChange && (
+        <label className="mt-3 flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={alsoTitle} onChange={(e) => setAlsoTitle(e.target.checked)} />
+          {workingTitle ? `Also change the working title (now “${workingTitle}”)` : 'Also use it as the working title'}
+        </label>
+      )}
+      <p className="mt-1 text-xs text-muted">The working title is what the book, its cover and the agents use. You can also change it in Settings.</p>
       <div className="mt-3">
         <ErrorNote error={rename.error} />
       </div>

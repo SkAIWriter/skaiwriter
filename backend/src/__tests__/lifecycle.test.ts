@@ -24,6 +24,22 @@ describe('rename', () => {
     expect(await t.workspace.renameProject('Circle Pond', 'circle pond')).toBe('circle pond');
   });
 
+  it('changes the working title too when the author asks, recorded as their field change', async () => {
+    const t = tempWorkspace();
+    cleanup = t.cleanup;
+    const store = t.workspace.project(await t.workspace.createProject('', { ...ALL_FIELDS, workingTitle: 'Turtle in a Bowl' }));
+    const before = (await store.listFiles('author/fields')).length;
+    const renamed = t.workspace.project(await renameProject(t.workspace, store, ' Tortoise in a Bowl ', true));
+    expect(renamed.projectId).toBe('Tortoise in a Bowl');
+    expect((await renamed.readMeta()).fields).toEqual({ ...ALL_FIELDS, workingTitle: 'Tortoise in a Bowl' });
+    const recorded = await renamed.listFiles('author/fields');
+    expect(recorded.length).toBe(before + 1);
+    expect(recorded.some((f) => f.endsWith('-rename.json'))).toBe(true);
+    // Renaming again to the same title records nothing new.
+    await renameProject(t.workspace, renamed, 'Tortoise in a Bowl', true);
+    expect((await renamed.listFiles('author/fields')).length).toBe(before + 1);
+  });
+
   it('waits for running work, which holds the old id', async () => {
     const t = tempWorkspace();
     cleanup = t.cleanup;

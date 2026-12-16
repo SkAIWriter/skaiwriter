@@ -58,6 +58,7 @@ A project can begin almost empty, but the Producer may not write draft prose or 
 6. **Derive.** On request, the Producer generates a one-off derivative such as a blurb or cliff notes. A derivative is not stored with the draft and is never updated by later change-sets.
 7. **Snapshot and restore.** The author can save a snapshot at any point. Restoring an old snapshot first saves a snapshot of the current state automatically, so a restore never loses work.
 8. **Clone.** The author can clone a project and continue it as a separate project.
+9. **Rename.** The author can rename a project. The name is the project's folder; the working title, used in the book, is a separate field. When renaming, the author can change the working title to the new name too, which is offered by default when the working title matched the old name. That change is recorded as the author's own field change.
 
 **Required fields (proposed).** Working title, target format, audience education level, audience maturity level, target length, genre and subject matter, and level of sophistication. Further fields may be required by a given format.
 

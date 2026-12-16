@@ -14,7 +14,7 @@ import { renameProject } from '../projects/rename';
 const SnapshotBody = z.object({ label: z.string().default('') });
 const RestoreBody = z.object({ name: z.string().min(1) });
 const CloneBody = z.object({ name: z.string().default('') });
-const RenameBody = z.object({ name: z.string().min(1) });
+const RenameBody = z.object({ name: z.string().min(1), workingTitle: z.boolean().default(false) });
 const ProfileBody = z.object({ name: z.string().trim().min(1).max(80), description: z.string().max(20000) });
 const RunBuildBody = z.object({ confirmed: z.literal(true), note: z.string().max(4000).default(''), remember: z.boolean().default(false) });
 const PdfPathQuery = z.object({ path: z.string().regex(/^output\/v\d{4,}\/[^]*\.pdf$/, 'Only PDFs in a version folder') });
@@ -52,7 +52,8 @@ export function registerLifecycleRoutes(app: FastifyInstance, workspace: Workspa
   });
 
   app.post<P>('/api/projects/:pid/rename', async (req) => {
-    const path = await renameProject(workspace, await store(req.params.pid), RenameBody.parse(req.body).name);
+    const body = RenameBody.parse(req.body);
+    const path = await renameProject(workspace, await store(req.params.pid), body.name, body.workingTitle);
     return { path, pid: encodeProjectId(path) };
   });
 
