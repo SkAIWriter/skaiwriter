@@ -1,0 +1,214 @@
+import { useEffect, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Cloud, CloudUpload, ExternalLink, Loader2 } from 'lucide-react';
+import type { GitHubSaveResult, GitHubSaveState } from '@skai/shared';
+import { api } from '../api/client';
+import { Badge, Button, Dialog, ErrorNote, TextField } from './ui';
+
+/** Emphasis only: what each state means and says is decided on the backend. */
+export const GITHUB_TONE: Record<GitHubSaveState, 'muted' | 'accent' | 'warn' | 'danger' | 'ok'> = {
+  'local-only': 'warn',
+  behind: 'warn',
+  unreachable: 'danger',
+  'signed-out': 'warn',
+  newer: 'accent',
+  saved: 'ok',
+  unavailable: 'muted',
+};
+
+function ago(iso: string | null): string {
+  if (!iso) return '';
+  const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 48) return `${hours} h ago`;
+  return `${Math.round(hours / 24)} days ago`;
+}
+
+const statusKey = (pid: string) => ['github', pid];
+
+/** The top bar's word on where the project stands against GitHub; a click opens saving. */
+export function GitHubFlag({ pid, onOpen }: { pid: string; onOpen: () => void }) {
+  // GitHub itself is asked at most every few minutes on the backend; this only refreshes the local part.
+  const status = useQuery({ queryKey: statusKey(pid), queryFn: () => api.gitHubStatus(pid), refetchInterval: 60_000 });
+  const s = status.data;
+  if (!s || s.state === 'unavailable') return null;
+  const tone = GITHUB_TONE[s.state];
+  const label = s.state === 'saved' ? `Saved to GitHub ${ago(s.savedAt)}` : s.message;
+  const color = { ok: 'text-muted', warn: 'text-warn', danger: 'text-danger', accent: 'text-accent', muted: 'text-muted' }[tone];
+  return (
+    <button type="button" onClick={onOpen} className={`flex max-w-[18rem] items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1 text-xs hover:bg-sunken ${color}`} title={`${s.message}. Click to save to GitHub.`}>
+      <Cloud size={13} className="shrink-0" />
+      <span className="truncate">{label}</span>
+    </button>
+  );
+}
+
+/** Save to GitHub: sign in once, choose where the first time, then one click per save. */
+export function GitHubDialog({ pid, onClose }: { pid: string; onClose: () => void }) {
+  const qc = useQueryClient();
+  const account = useQuery({ queryKey: ['github-account'], queryFn: api.gitHubAccount, refetchInterval: (q) => (q.state.data?.pending ? 3000 : false) });
+  const status = useQuery({ queryKey: statusKey(pid), queryFn: () => api.gitHubStatus(pid) });
+  const signedIn = account.data?.signedIn ?? false;
+  const signIn = useMutation({ mutationFn: api.gitHubSignIn, onSuccess: (a) => qc.setQueryData(['github-account'], a) });
+  const cancel = useMutation({ mutationFn: api.gitHubCancelSignIn, onSuccess: (a) => qc.setQueryData(['github-account'], a) });
+  const signOut = useMutation({
+    mutationFn: api.gitHubSignOut,
+    onSuccess: async (a) => {
+      qc.setQueryData(['github-account'], a);
+      await qc.invalidateQueries({ queryKey: statusKey(pid) });
+    },
+  });
+
+  // The sign-in finishes on GitHub's page; once it has, this project's state can be read with it.
+  useEffect(() => {
+    if (signedIn) void qc.invalidateQueries({ queryKey: statusKey(pid) });
+  }, [signedIn, pid, qc]);
+
+  const s = status.data;
+  const pending = account.data?.pending ?? null;
+  return (
+    <Dialog title="Save to GitHub" onClose={onClose} wide>
+      <div className="space-y-4 text-sm">
+        <p className="text-muted">
+          A copy of the whole project on GitHub: a backup, and how it gets to another computer. It is saved only when you click Save. Snapshots, audio, picture attempts and PDF builds stay on this computer.
+        </p>
+        {s && (
+          <div className="flex items-center gap-2">
+            <Badge tone={GITHUB_TONE[s.state]}>{s.state === 'saved' ? `Saved ${ago(s.savedAt)}` : s.message}</Badge>
+            {s.repoUrl && (
+              <a href={s.repoUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-accent hover:underline">
+                {s.repoUrl.replace(/^https?:\/\//, '')} <ExternalLink size={11} />
+              </a>
+            )}
+          </div>
+        )}
+
+        {account.isLoading ? (
+          <Loader2 size={16} className="animate-spin text-muted" />
+        ) : !signedIn ? (
+          <SignIn pending={pending} error={account.data?.error ?? null} starting={signIn.isPending} onStart={() => signIn.mutate()} onCancel={() => cancel.mutate()} />
+        ) : (
+          s && <SaveForm pid={pid} state={s.state} suggestedRepoName={s.suggestedRepoName} login={account.data?.login ?? ''} canSave={s.canSave} cannotSaveReason={s.cannotSaveReason} changedFiles={s.changedFiles} />
+        )}
+        <ErrorNote error={signIn.error ?? status.error ?? account.error} />
+        {signedIn && (
+          <p className="text-xs text-muted">
+            Signed in to GitHub as <span className="font-medium text-ink">{account.data?.login}</span>.{' '}
+            <button type="button" className="text-accent hover:underline" onClick={() => signOut.mutate()}>
+              Sign out
+            </button>
+          </p>
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
+function SignIn({ pending, error, starting, onStart, onCancel }: { pending: { userCode: string; verificationUri: string } | null; error: string | null; starting: boolean; onStart: () => void; onCancel: () => void }) {
+  if (!pending) {
+    return (
+      <div className="space-y-2">
+        {error && <p className="text-warn">{error}</p>}
+        <p>
+          Sign in to GitHub once on this computer. No GitHub account yet? <a href="https://github.com/signup" target="_blank" rel="noreferrer" className="text-accent hover:underline">Make one free</a>, then come back.
+        </p>
+        <Button variant="primary" disabled={starting} onClick={onStart}>
+          <Cloud size={15} /> Sign in to GitHub
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-2 rounded-md border border-line bg-sunken p-3">
+      <p>On GitHub's page, enter this code:</p>
+      <p className="select-all font-mono text-2xl tracking-widest">{pending.userCode}</p>
+      <div className="flex items-center gap-2">
+        <Button variant="primary" onClick={() => window.open(pending.verificationUri, '_blank', 'noopener')}>
+          Open GitHub <ExternalLink size={13} />
+        </Button>
+        <Button onClick={onCancel}>Cancel</Button>
+        <span className="flex items-center gap-1.5 text-xs text-muted">
+          <Loader2 size={13} className="animate-spin" /> Waiting for GitHub…
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function SaveForm({
+  pid,
+  state,
+  suggestedRepoName,
+  login,
+  canSave,
+  cannotSaveReason,
+  changedFiles,
+}: {
+  pid: string;
+  state: GitHubSaveState;
+  suggestedRepoName: string;
+  login: string;
+  canSave: boolean;
+  cannotSaveReason: string | null;
+  changedFiles: number;
+}) {
+  const qc = useQueryClient();
+  const first = state === 'local-only';
+  const owners = useQuery({ queryKey: ['github-owners'], queryFn: api.gitHubOwners, enabled: first });
+  const [owner, setOwner] = useState('');
+  const [repoName, setRepoName] = useState(suggestedRepoName);
+  const [isPrivate, setIsPrivate] = useState(true);
+  const [result, setResult] = useState<GitHubSaveResult | null>(null);
+  const save = useMutation({
+    mutationFn: () => api.saveToGitHub(pid, first ? { owner: owner || login, repoName: repoName.trim(), isPrivate } : null),
+    onSuccess: async (r) => {
+      setResult(r);
+      qc.setQueryData(statusKey(pid), r.status);
+      await qc.invalidateQueries({ queryKey: ['workspace'] });
+    },
+  });
+
+  return (
+    <div className="space-y-3">
+      {first && (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label className="block">
+            <span className="mb-1 block text-xs font-medium text-muted">Owner</span>
+            <select value={owner || login} onChange={(e) => setOwner(e.target.value)} className="h-9 w-full rounded-md border border-line bg-bg px-2 text-sm">
+              {(owners.data ?? [{ login, kind: 'user' as const }]).map((o) => (
+                <option key={o.login} value={o.login}>
+                  {o.login}
+                  {o.kind === 'org' ? ' (organization)' : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+          <TextField label="Repository name" value={repoName} onChange={setRepoName} hint="Letters, digits, “.”, “-” or “_”" />
+          <label className="flex items-center gap-2 sm:col-span-2">
+            <input type="checkbox" checked={isPrivate} onChange={(e) => setIsPrivate(e.target.checked)} />
+            Private: only you, and people you invite on GitHub, can see it
+          </label>
+        </div>
+      )}
+      {!first && state !== 'saved' && changedFiles > 0 && <p className="text-muted">{changedFiles === 1 ? '1 file has' : `${changedFiles} files have`} changed since the last save.</p>}
+      {cannotSaveReason && <p className="text-warn">{cannotSaveReason}</p>}
+      <Button variant="primary" disabled={!canSave || save.isPending || (first && !repoName.trim())} onClick={() => save.mutate()}>
+        {save.isPending ? <Loader2 size={15} className="animate-spin" /> : <CloudUpload size={15} />}
+        {first ? 'Make the repository and save' : 'Save to GitHub'}
+      </Button>
+      <ErrorNote error={save.error} />
+      {result && (
+        <div className="text-xs text-muted">
+          {result.committed ? 'Saved.' : 'Nothing had changed since the last save.'}
+          {result.skipped.length > 0 && (
+            <p className="mt-1 text-warn">
+              Left out, too large for GitHub (over 100 MB): {result.skipped.join(', ')}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

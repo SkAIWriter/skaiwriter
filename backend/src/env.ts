@@ -40,6 +40,10 @@ const EnvSchema = z.object({
   OPENAI_REALTIME_MODEL: optional,
   OPENAI_REALTIME_VOICE: optional,
   OPENAI_TRANSCRIBE_MODEL: optional,
+  /** The SkAIWriter OAuth app (Device Flow on), registered under the SkAIWriter org. Public by design: device sign-in has no secret. */
+  GITHUB_CLIENT_ID: z.string().default('Ov23likBvCT6wTP1dUWu'),
+  /** Saved by "Sign in to GitHub"; per install, never inside a project. */
+  GITHUB_TOKEN: optional,
 });
 export type Env = z.infer<typeof EnvSchema>;
 
@@ -62,7 +66,7 @@ export function projectsDir(): string {
  * Write the given keys into .env, keeping every other line as it is.
  * An empty string clears a key.
  */
-export function updateEnvFile(update: ConfigUpdate): void {
+export function updateEnvFile(update: ConfigUpdate | { GITHUB_TOKEN: string }): void {
   const lines = existsSync(ENV_PATH) ? readFileSync(ENV_PATH, 'utf8').split('\n') : [];
   const pending = new Map(Object.entries(update).filter((e): e is [string, string] => e[1] !== undefined));
   const out = lines.map((line) => {
@@ -85,4 +89,10 @@ export function updateEnvFile(update: ConfigUpdate): void {
     else process.env[key] = fileValues[key] ?? value;
   }
   current = EnvSchema.parse({ ...parseEnvFile(), ...process.env });
+}
+
+/** The app's version, as `backend/package.json` gives it; written into the README of each project saved to GitHub. */
+export function appVersion(): string {
+  const pkg: unknown = JSON.parse(readFileSync(path.join(APP_ROOT, 'backend', 'package.json'), 'utf8'));
+  return pkg && typeof pkg === 'object' && 'version' in pkg && typeof pkg.version === 'string' ? pkg.version : 'unknown';
 }

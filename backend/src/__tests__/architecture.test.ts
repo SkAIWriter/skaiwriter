@@ -155,7 +155,7 @@ describe('test isolation', () => {
   it('gives tests no real keys, whatever is in .env or the shell', async () => {
     const { env, ENV_PATH } = await import('../env');
     expect(ENV_PATH).not.toBe(path.join(ROOT, '.env'));
-    const keys = Object.entries(env()).filter(([k, v]) => /_KEY$/.test(k) && v);
+    const keys = Object.entries(env()).filter(([k, v]) => /_KEY$|_TOKEN$/.test(k) && v);
     expect(keys.map(([k]) => k)).toEqual([]);
   });
 });

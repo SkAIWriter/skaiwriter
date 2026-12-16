@@ -1,4 +1,6 @@
+import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import type { MergeActionRequest, MergeParameters, MergeRecord } from '@skai/shared';
@@ -193,4 +195,84 @@ export async function mergeAndAccept(store: ProjectStore): Promise<MergeRecord> 
   const merged = await mergeNow(store);
   if (merged.state !== 'approving') throw new Error(`The merge did not finish: ${merged.reason?.detail ?? merged.state}`);
   return actNow(store, { action: 'accept' });
+}
+
+/**
+ * A git server on this computer for GitHub tests: the system's `git http-backend` behind a small
+ * HTTP server, so pushes and fetches go over HTTP exactly as they do to GitHub. Needs git installed;
+ * `hasSystemGit` says whether it is.
+ */
+export const hasSystemGit = (() => {
+  try {
+    execFileSync('git', ['--version'], { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+})();
+
+export async function gitHttpServer(): Promise<{ urlFor: (name: string) => string; makeBare: (name: string) => string; git: (name: string, ...args: string[]) => string; close: () => Promise<void> }> {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'skai-git-server-'));
+  const server = http.createServer((req, res) => {
+    const u = new URL(req.url ?? '/', 'http://localhost');
+    const child = spawn('git', ['http-backend'], {
+      env: {
+        ...process.env,
+        GIT_PROJECT_ROOT: root,
+        GIT_HTTP_EXPORT_ALL: '1',
+        REQUEST_METHOD: req.method ?? 'GET',
+        PATH_INFO: decodeURIComponent(u.pathname),
+        QUERY_STRING: u.search.slice(1),
+        CONTENT_TYPE: req.headers['content-type'] ?? '',
+        HTTP_CONTENT_ENCODING: req.headers['content-encoding'] ?? '',
+        REMOTE_USER: 'tester',
+        REMOTE_ADDR: '127.0.0.1',
+      },
+    });
+    req.pipe(child.stdin);
+    let head = Buffer.alloc(0);
+    let started = false;
+    child.stdout.on('data', (chunk: Buffer) => {
+      if (started) {
+        res.write(chunk);
+        return;
+      }
+      head = Buffer.concat([head, chunk]);
+      const crlf = head.indexOf('\r\n\r\n');
+      const lf = head.indexOf('\n\n');
+      const end = crlf >= 0 ? crlf : lf;
+      if (end < 0) return;
+      const sep = crlf >= 0 ? 4 : 2;
+      let status = 200;
+      for (const line of head.subarray(0, end).toString().split(/\r?\n/)) {
+        const i = line.indexOf(':');
+        if (i < 0) continue;
+        const key = line.slice(0, i).trim();
+        const value = line.slice(i + 1).trim();
+        if (key.toLowerCase() === 'status') status = Number(value.split(' ')[0]);
+        else res.setHeader(key, value);
+      }
+      res.statusCode = status;
+      started = true;
+      res.write(head.subarray(end + sep));
+    });
+    child.stdout.on('end', () => res.end());
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  const address = server.address();
+  const port = typeof address === 'object' && address ? address.port : 0;
+  return {
+    urlFor: (name) => `http://127.0.0.1:${port}/${name}.git`,
+    makeBare: (name) => {
+      const dir = path.join(root, `${name}.git`);
+      execFileSync('git', ['init', '--bare', '--quiet', '-b', 'main', dir]);
+      return dir;
+    },
+    git: (name, ...args) => execFileSync('git', ['--git-dir', path.join(root, `${name}.git`), ...args], { encoding: 'utf8' }),
+    close: async () => {
+      server.closeAllConnections();
+      await new Promise<void>((r) => server.close(() => r()));
+      rmSync(root, { recursive: true, force: true });
+    },
+  };
 }

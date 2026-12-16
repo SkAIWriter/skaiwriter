@@ -40,6 +40,10 @@ import type {
   SpeechVoices,
   ViewpointAnswer,
   WorkspaceNode,
+  GitHubAccountState,
+  GitHubOwnerOption,
+  GitHubProjectStatus,
+  GitHubSaveResult,
 } from '@skai/shared';
 import { encodeProjectId } from '@skai/shared';
 
@@ -170,6 +174,13 @@ export const api = {
   listenSession: (pid: string, sid: string) => request<ListenState>('GET', `${p(pid)}/listen/${sid}`),
   ebookInfo: (pid: string) => request<EbookInfo>('GET', `${p(pid)}/ebook`),
   ebookUrl: (pid: string) => `${p(pid)}/ebook/file`,
+  gitHubAccount: () => request<GitHubAccountState>('GET', '/api/github'),
+  gitHubSignIn: () => request<GitHubAccountState>('POST', '/api/github/sign-in'),
+  gitHubCancelSignIn: () => request<GitHubAccountState>('POST', '/api/github/sign-in/cancel'),
+  gitHubSignOut: () => request<GitHubAccountState>('POST', '/api/github/sign-out'),
+  gitHubOwners: () => request<GitHubOwnerOption[]>('GET', '/api/github/owners'),
+  gitHubStatus: (pid: string) => request<GitHubProjectStatus>('GET', `${p(pid)}/github`),
+  saveToGitHub: (pid: string, first: { owner: string; repoName: string; isPrivate: boolean } | null) => request<GitHubSaveResult>('POST', `${p(pid)}/github/save`, { first }),
   coverStudio: (pid: string) => request<CoverStudio>('GET', `${p(pid)}/covers`),
   makeCover: (pid: string, body: Omit<CoverRunRequest, 'confirmed'>) => request<CoverStudio>('POST', `${p(pid)}/covers`, { ...body, confirmed: true }),
   chooseCover: (pid: string, n: number) => request<CoverStudio>('POST', `${p(pid)}/covers/${n}/current`),

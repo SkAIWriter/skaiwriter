@@ -7,6 +7,7 @@ import { encodeProjectId } from '@skai/shared';
 import { api } from '../api/client';
 import { TopBar } from '../components/TopBar';
 import { FieldsForm } from '../components/FieldsForm';
+import { GITHUB_TONE } from '../components/GitHub';
 import { Badge, Button, Dialog, ErrorNote, TextField } from '../components/ui';
 
 type Pending = { kind: 'folder' | 'project'; parent: string } | null;
@@ -121,6 +122,7 @@ function TreeNode({ node, depth, onAdd }: { node: WorkspaceNode; depth: number; 
             {node.summary.format && <span>{node.summary.format}</span>}
             <span>{node.summary.latestVersion ? `v${String(node.summary.latestVersion).padStart(4, '0')}` : 'no version yet'}</span>
             {node.summary.pending > 0 && <Badge tone="accent">{node.summary.pending} pending</Badge>}
+            {node.summary.github.state !== 'unavailable' && <Badge tone={GITHUB_TONE[node.summary.github.state]}>{node.summary.github.message}</Badge>}
           </span>
         )}
       </Link>

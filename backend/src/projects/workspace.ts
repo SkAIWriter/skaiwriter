@@ -6,6 +6,7 @@ import { AUTHORIZATIONS_TEMPLATE } from './content';
 import { ASSISTANT_DIR, AUTHOR_DIR, AUTHORIZATIONS_FILE, OUTPUT_DIR, PENDING_CHANGESET, PROJECT_FOLDERS, PROJECT_META_FILE, REGRESSION_DIR } from './folders';
 import { coachingPath, parseAgentFile } from '../agents/definitions';
 import { ProjectStore } from './projectStore';
+import { projectGitHubFlag } from './github';
 
 
 export class WorkspaceError extends Error {}
@@ -29,7 +30,7 @@ export class Workspace {
       const meta = await store.readMeta();
       const pending = await store.readOptional(PENDING_CHANGESET);
       const intents = pending ? ((JSON.parse(pending) as { intents?: { dropped?: boolean }[] }).intents ?? []).filter((i) => !i.dropped).length : 0;
-      return { latestVersion: await store.latestVersion(), format: meta.fields.targetFormat ?? '', pending: intents };
+      return { latestVersion: await store.latestVersion(), format: meta.fields.targetFormat ?? '', pending: intents, github: await projectGitHubFlag(store) };
     } catch {
       return undefined;
     }

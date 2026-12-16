@@ -13,6 +13,21 @@ export const PROJECT_META_FILE = 'project.json';
  */
 export const SNAPSHOTS_DIR = 'snapshots';
 
+/**
+ * Saving to GitHub (spec §13): git's own folder, and the two files each save rewrites at the
+ * project's root. They are the app's, not the author's: hidden from the file tree, and git's
+ * folder is left out of snapshots.
+ */
+export const GIT_DIR = '.git';
+export const SHARE_README = 'README.md';
+export const SHARE_IGNORE = '.gitignore';
+export const SHARE_FILES = [SHARE_README, SHARE_IGNORE] as const;
+export type ShareFile = (typeof SHARE_FILES)[number];
+/** Not part of the author's project as the app shows it: git's folder, the share files, and system clutter. */
+export function isAppRootEntry(name: string): boolean {
+  return name.startsWith('.') || (SHARE_FILES as readonly string[]).includes(name);
+}
+
 /** What a snapshot captures and a restore replaces. author/ and trace/ are append-only histories, so a restore keeps them. */
 export const SNAPSHOT_CONTENTS = [PROJECT_META_FILE, ASSISTANT_DIR, OUTPUT_DIR] as const;
 export const SNAPSHOT_HISTORY = [AUTHOR_DIR, TRACE_DIR] as const;

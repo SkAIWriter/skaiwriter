@@ -28,6 +28,11 @@ export interface StorageService {
   remove(path: string): Promise<void>;
   /** Move a file or folder. Fails if the target exists, unless it is the same entry under another letter case. */
   move(from: string, to: string): Promise<void>;
+  /**
+   * The folder on this computer that holds `path`, for the few tools that need real files
+   * (git); null when this storage is not a local folder, and those tools are then not offered.
+   */
+  localPath(path: string): string | null;
 }
 
 export class StoragePathError extends Error {}

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
-import { BookImage, BookOpen, Tablet, Camera, Copy, FileCheck, FileDown, Headphones, History, Loader2, PenLine, Settings, Sparkles } from 'lucide-react';
+import { BookImage, BookOpen, Tablet, Camera, Cloud, Copy, FileCheck, FileDown, Headphones, History, Loader2, PenLine, Settings, Sparkles } from 'lucide-react';
 import { moveUnsaved } from '../lib/drafts';
 import type { AuthorshipReport, ProjectState } from '@skai/shared';
 import { api } from '../api/client';
@@ -9,6 +9,7 @@ import { BookAudioDialog } from './ReadAloud';
 import { PdfBuildsDialog } from './PdfBuilds';
 import { CoverDialog } from './Covers';
 import { EbookDialog } from './Ebook';
+import { GitHubDialog } from './GitHub';
 import { Button, CapWarning, Dialog, ErrorNote, Menu, TextField, usd } from './ui';
 
 /** Snapshot names start with an ISO-like stamp; show it as a readable date. */
@@ -89,7 +90,7 @@ export function OutputMenu({ pid, project, onOpenFile, onAskProducer }: { pid: s
 }
 
 /** The project itself: its name, fields and budget, snapshots, and cloning. */
-export function ProjectMenu({ pid, project, onSettings }: { pid: string; project: ProjectState; onSettings: () => void }) {
+export function ProjectMenu({ pid, project, onSettings, onGitHub }: { pid: string; project: ProjectState; onSettings: () => void; onGitHub: () => void }) {
   const [open, setOpen] = useState<'rename' | 'snapshots' | 'clone' | null>(null);
   return (
     <>
@@ -101,6 +102,7 @@ export function ProjectMenu({ pid, project, onSettings }: { pid: string; project
           { label: 'Settings', description: 'Required fields and the spending cap', icon: <Settings size={15} />, onSelect: onSettings },
           { label: 'Snapshots', description: 'Save the whole project, or go back to a saved state', icon: <History size={15} />, onSelect: () => setOpen('snapshots') },
           { label: 'Clone', description: 'A copy to try another direction', icon: <Copy size={15} />, onSelect: () => setOpen('clone') },
+          { label: 'Save to GitHub…', description: 'A copy of the whole project on GitHub, saved when you click', icon: <Cloud size={15} />, onSelect: onGitHub },
         ]}
       />
       {open === 'snapshots' && <SnapshotsDialog pid={pid} project={project} onClose={() => setOpen(null)} />}

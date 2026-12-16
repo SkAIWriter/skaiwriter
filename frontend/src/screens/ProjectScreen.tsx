@@ -15,6 +15,7 @@ import { ProjectSettings } from '../components/ProjectSettings';
 import { OutputMenu, ProjectMenu } from '../components/ProjectActions';
 import { AgentsPanel } from '../components/AgentsPanel';
 import { JobsMenu } from '../components/Jobs';
+import { GitHubDialog, GitHubFlag } from '../components/GitHub';
 import { useUnsavedPaths } from '../lib/drafts';
 import { useRefreshOnChange } from '../lib/followChanges';
 import { ViewpointDialog } from '../components/ViewpointDialog';
@@ -44,6 +45,7 @@ export function ProjectScreen() {
   const { pid = '' } = useParams();
   const [view, setView] = useState<string>(MERGE_VIEW);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [gitHubOpen, setGitHubOpen] = useState(false);
   const [viewpointOpen, setViewpointOpen] = useState(false);
   const client = useMemo(() => mergeClient(pid), [pid]);
 
@@ -112,9 +114,10 @@ export function ProjectScreen() {
               </Button>
             )}
             <JobsMenu pid={pid} onOpenFile={openFile} />
+            {p && <GitHubFlag pid={pid} onOpen={() => setGitHubOpen(true)} />}
             {p && <CostMeter project={p} onOpen={() => setSettingsOpen(true)} />}
             {p && <OutputMenu pid={pid} project={p} onOpenFile={openFile} onAskProducer={askProducer} />}
-            {p && <ProjectMenu pid={pid} project={p} onSettings={() => setSettingsOpen(true)} />}
+            {p && <ProjectMenu pid={pid} project={p} onSettings={() => setSettingsOpen(true)} onGitHub={() => setGitHubOpen(true)} />}
           </>
         }
       >
@@ -172,6 +175,7 @@ export function ProjectScreen() {
       </div>
 
       {settingsOpen && p && <ProjectSettings pid={pid} project={p} onClose={() => setSettingsOpen(false)} />}
+      {gitHubOpen && <GitHubDialog pid={pid} onClose={() => setGitHubOpen(false)} />}
       {viewpointOpen && (
         <ViewpointDialog
           pid={pid}

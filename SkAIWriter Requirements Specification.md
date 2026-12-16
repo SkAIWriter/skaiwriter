@@ -528,6 +528,17 @@ The author can review one file by ear, talking back as they listen. This is for 
 - **Small enough to sell.** Amazon charges a delivery fee per megabyte on each sale at the 70% royalty, so pictures wider than 1600 px are scaled down.
 - **Free.** No model is called; the file is made fresh on each download.
 
+### 10.7 Saving to GitHub
+
+*Must (2026-12-16, the author).* A project can be saved to a GitHub repository: a backup, and the way a project moves to another computer. This is the first part of section 13's git direction; it is not collaboration.
+
+- **Saving is a click.** Project › Save to GitHub. Nothing is committed or sent by itself. Each save is one commit of everything that changed, then a push.
+- **Getting set up is part of it.** The app carries its own git, so nothing has to be installed. The user signs in to GitHub once per computer by typing a short code on GitHub's page. The first save asks where: the user's account or one of their organizations, a repository name, and private (the default) or public; the app makes the repository.
+- **The flag.** The top bar and the project list say where a project stands: with no repository, that this computer has the only copy; with one, whether GitHub is behind this computer (and by how many changes) or up to date; and when GitHub can't be reached, or has a save this computer lacks, that.
+- **Never overwrite.** A save is refused while a merge or other task runs, and while GitHub has a save this computer lacks.
+- **Left out:** snapshots, audio, picture attempts (the chosen pictures are in each version), PDF builds, and any file over 100 MB, which is named. Each save writes a README naming SkAIWriter as the tool.
+- **Not yet:** opening a project from GitHub, and getting the latest save into a project that changed on both computers (PLAN, "GitHub for projects").
+
 ## 11. Tracing and cost
 
 Every API call a project makes is recorded in its trace folder in OpenTelemetry (OTEL) format, alongside a running estimate of the AI cost incurred on the project.
@@ -559,7 +570,7 @@ The author supplies API keys for a range of models and for a web search API; the
 
 Two later capabilities are already known, and the first version must leave room for both.
 
-- **Collaboration through git.** Git credentials will be configured on a project so many people can check it out and work on it. A merge mode will let the owning author reconcile their work. This is why project files are plain, diff-friendly text and why keys stay out of project folders.
+- **Collaboration through git.** Saving to GitHub (section 10.7) is the first step. Git credentials will be configured on a project so many people can check it out and work on it. A merge mode will let the owning author reconcile their work. This is why project files are plain, diff-friendly text and why keys stay out of project folders.
 - **Other storage.** Project documents will move from the file system to a database, Google Drive or similar. This is why all file access goes through the storage service.
 
 The Config screen will also gain settings beyond API keys.

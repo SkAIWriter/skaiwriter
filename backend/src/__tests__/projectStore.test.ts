@@ -111,7 +111,7 @@ describe('project folders', () => {
     const folder = await t.workspace.createFolder('', 'Fiction');
     const id = await t.workspace.createProject(folder, { workingTitle: 'Beach' });
     expect(await t.workspace.tree()).toEqual([
-      { kind: 'folder', name: 'Fiction', path: 'Fiction', children: [{ kind: 'project', name: 'Beach', path: id, children: [], summary: { latestVersion: 0, format: '', pending: 0 } }] },
+      { kind: 'folder', name: 'Fiction', path: 'Fiction', children: [{ kind: 'project', name: 'Beach', path: id, children: [], summary: { latestVersion: 0, format: '', pending: 0, github: { state: 'local-only', message: 'Your work is only on this computer' } } }] },
     ]);
     await expect(t.workspace.createFolder(id, 'inside')).rejects.toBeInstanceOf(WorkspaceError);
   });

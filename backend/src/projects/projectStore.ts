@@ -25,6 +25,8 @@ import {
   versionDir,
   coverDir,
   COVER_VERSIONS_DIR,
+  isAppRootEntry,
+  type ShareFile,
 } from './folders';
 
 export class FolderRuleError extends Error {}
@@ -72,6 +74,16 @@ export class ProjectStore {
     return joinPath(this.projectId, rel);
   }
 
+  /** The project's folder on this computer, or null when storage is not local (then GitHub saving is not offered). */
+  localDir(): string | null {
+    return this.storage.localPath(this.projectId);
+  }
+
+  /** Rewrite one of the files a GitHub save keeps at the project's root (README.md, .gitignore). */
+  writeShareFile(name: ShareFile, content: string): Promise<void> {
+    return this.storage.write(this.p(name), content);
+  }
+
   read(rel: string): Promise<string> {
     return this.storage.read(this.p(rel));
   }
@@ -102,6 +114,7 @@ export class ProjectStore {
   async tree(rel = ''): Promise<ProjectFileNode[]> {
     const nodes: ProjectFileNode[] = [];
     for (const entry of await this.storage.list(this.p(rel))) {
+      if (!rel && isAppRootEntry(entry.name)) continue;
       const child = joinPath(rel, entry.name);
       nodes.push({
         name: entry.name,
@@ -268,7 +281,7 @@ export class ProjectStore {
     const dir = this.p(joinPath(SNAPSHOTS_DIR, name));
     await this.storage.makeDir(dir);
     for (const entry of await this.storage.list(this.p(''))) {
-      if (entry.name === SNAPSHOTS_DIR) continue;
+      if (entry.name === SNAPSHOTS_DIR || isAppRootEntry(entry.name)) continue;
       if (entry.kind === 'dir') {
         await this.storage.makeDir(joinPath(dir, entry.name));
         await copyTree(this.storage, this.p(entry.name), joinPath(dir, entry.name));

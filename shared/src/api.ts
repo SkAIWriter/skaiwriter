@@ -523,3 +523,66 @@ export interface EbookInfo {
   problem: string | null;
 }
 
+
+/* ------------------------------------------------------------------ */
+/* Saving to GitHub (spec §13)                                         */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Where a project stands against GitHub. Saving is a click; this only reports.
+ * - `local-only`: never saved to GitHub, so this computer has the only copy.
+ * - `behind`: GitHub is behind this computer.
+ * - `saved`: GitHub has everything this computer has.
+ * - `newer`: GitHub has a save this computer lacks (from another computer).
+ * - `unreachable`: GitHub could not be asked, and this computer has changes it may lack.
+ * - `signed-out`: saved to GitHub before, but nobody is signed in to check or save.
+ * - `unavailable`: projects are not in a folder on this computer, so there is nothing to save.
+ */
+export const GITHUB_SAVE_STATES = ['local-only', 'behind', 'saved', 'newer', 'unreachable', 'signed-out', 'unavailable'] as const;
+export type GitHubSaveState = (typeof GITHUB_SAVE_STATES)[number];
+
+export interface GitHubProjectStatus {
+  state: GitHubSaveState;
+  /** What the flag says, decided on the backend. */
+  message: string;
+  /** The repository's page on GitHub, once the project has one. */
+  repoUrl: string | null;
+  /** Files added, changed or removed since the last save. */
+  changedFiles: number;
+  /** When GitHub last received a save from this computer. */
+  savedAt: string | null;
+  /** A repository name for the first save, made from the project's name. */
+  suggestedRepoName: string;
+  /** Whether a save can be made now, and why not. */
+  canSave: boolean;
+  cannotSaveReason: string | null;
+}
+
+export interface GitHubSignIn {
+  /** The code the user types at `verificationUri`. */
+  userCode: string;
+  verificationUri: string;
+  expiresAt: string;
+}
+
+export interface GitHubAccountState {
+  signedIn: boolean;
+  login: string | null;
+  /** A sign-in waiting for the user to enter the code on GitHub. */
+  pending: GitHubSignIn | null;
+  /** Why the last sign-in did not finish, if it didn't. */
+  error: string | null;
+}
+
+export interface GitHubOwnerOption {
+  login: string;
+  kind: 'user' | 'org';
+}
+
+export interface GitHubSaveResult {
+  status: GitHubProjectStatus;
+  /** False when nothing had changed since the last save. */
+  committed: boolean;
+  /** Files left out because they are too large for GitHub. */
+  skipped: string[];
+}

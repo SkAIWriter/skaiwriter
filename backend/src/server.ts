@@ -10,6 +10,7 @@ import { registerListenRoutes } from './routes/listen';
 import { registerImageRoutes } from './routes/images';
 import { registerCoverRoutes } from './routes/covers';
 import { registerEbookRoutes } from './routes/ebook';
+import { registerGitHubRoutes } from './routes/github';
 
 export function buildServer(workspace: Workspace) {
   const app = Fastify({ logger: false, bodyLimit: 20 * 1024 * 1024 });
@@ -23,5 +24,6 @@ export function buildServer(workspace: Workspace) {
   registerImageRoutes(app, workspace);
   registerCoverRoutes(app, workspace);
   registerEbookRoutes(app, workspace);
+  registerGitHubRoutes(app, workspace);
   return app;
 }

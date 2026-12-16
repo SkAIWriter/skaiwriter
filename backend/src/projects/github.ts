@@ -1,0 +1,311 @@
+import type { GitHubAccountState, GitHubOwnerOption, GitHubProjectStatus, GitHubSaveResult, GitHubSaveState } from '@skai/shared';
+import { isMerging } from '../changesets/service';
+import { appVersion, env, updateEnvFile } from '../env';
+import { createLogger } from '../logger';
+import { commitAll, gitStatus, hasCommit, initGitFolder, isGitFolder, push, remoteHead, remoteUrl, type GitAuth } from '../providers/git';
+import {
+  createGitHubRepo,
+  gitHubAccount,
+  gitHubOwners,
+  GitHubSignInError,
+  noreplyEmail,
+  pollDeviceLogin,
+  startDeviceLogin,
+  type DeviceLogin,
+  type GitHubAccount,
+} from '../providers/github';
+import { ASSISTANT_DIR, AUDIO_DIR, IMAGES_DIR, OUTPUT_DIR, SHARE_IGNORE, SHARE_README, SNAPSHOTS_DIR, VERSION_PDF_BUILDS } from './folders';
+import { listJobs } from './jobs';
+import type { ProjectStore } from './projectStore';
+
+/**
+ * Saving a project to GitHub (spec §13; PLAN "GitHub for projects"). The author chooses when:
+ * each save is one click, one commit and one push. Between saves the flag says whether GitHub
+ * is behind this computer. The project folder itself is the git folder.
+ */
+
+const log = createLogger('GitHub');
+
+/** GitHub refuses files over 100 MB. */
+const MAX_FILE_BYTES = 100 * 1024 * 1024;
+/** How long an answer from GitHub about a project is trusted before asking again. */
+const REMOTE_CHECK_MS = 3 * 60_000;
+
+export class GitHubSaveError extends Error {}
+export class GitHubNotSignedInError extends Error {}
+
+/* ---------- signing in (one per install) ---------- */
+
+let pending: { login: DeviceLogin; expiresAt: number } | null = null;
+let signInError: string | null = null;
+let account: { token: string; account: GitHubAccount } | null = null;
+
+function token(): string | null {
+  return env().GITHUB_TOKEN ?? null;
+}
+
+async function signedInAccount(): Promise<GitHubAccount | null> {
+  const t = token();
+  if (!t) return null;
+  if (account?.token === t) return account.account;
+  const a = await gitHubAccount(t);
+  account = { token: t, account: a };
+  return a;
+}
+
+function requireToken(): GitAuth {
+  const t = token();
+  if (!t) throw new GitHubNotSignedInError('Sign in to GitHub first');
+  return { token: t };
+}
+
+export async function gitHubAccountState(): Promise<GitHubAccountState> {
+  let login: string | null = null;
+  try {
+    login = (await signedInAccount())?.login ?? null;
+  } catch (err) {
+    if (err instanceof GitHubSignInError) {
+      updateEnvFile({ GITHUB_TOKEN: '' });
+      signInError = err.message;
+    } else throw err;
+  }
+  return {
+    signedIn: login !== null,
+    login,
+    pending: pending && pending.expiresAt > Date.now() ? { userCode: pending.login.userCode, verificationUri: pending.login.verificationUri, expiresAt: new Date(pending.expiresAt).toISOString() } : null,
+    error: signInError,
+  };
+}
+
+/** Start GitHub's device sign-in: the user types the code on github.com while this waits for it in the background. */
+export async function startGitHubSignIn(): Promise<GitHubAccountState> {
+  const clientId = env().GITHUB_CLIENT_ID;
+  const login = await startDeviceLogin(clientId);
+  const mine = { login, expiresAt: Date.now() + login.expiresInSeconds * 1000 };
+  pending = mine;
+  signInError = null;
+  void waitForSignIn(clientId, mine, login.intervalSeconds);
+  return gitHubAccountState();
+}
+
+async function waitForSignIn(clientId: string, mine: { login: DeviceLogin; expiresAt: number }, intervalSeconds: number): Promise<void> {
+  let interval = intervalSeconds;
+  while (pending === mine && Date.now() < mine.expiresAt) {
+    await new Promise((r) => setTimeout(r, interval * 1000));
+    if (pending !== mine) return;
+    try {
+      const poll = await pollDeviceLogin(clientId, mine.login.deviceCode);
+      if (poll.status === 'slow-down') interval += 5;
+      else if (poll.status === 'done') {
+        updateEnvFile({ GITHUB_TOKEN: poll.token });
+        account = null;
+        pending = null;
+        return;
+      } else if (poll.status === 'expired' || poll.status === 'denied') {
+        signInError = poll.status === 'denied' ? 'The sign-in was declined on GitHub.' : 'The code expired before it was entered. Start again.';
+        pending = null;
+        return;
+      }
+    } catch (err) {
+      log.warn({ err }, 'GitHub sign-in check failed; trying again');
+    }
+  }
+  if (pending === mine) {
+    signInError = 'The code expired before it was entered. Start again.';
+    pending = null;
+  }
+}
+
+export function cancelGitHubSignIn(): void {
+  pending = null;
+}
+
+export function signOutOfGitHub(): void {
+  pending = null;
+  account = null;
+  signInError = null;
+  updateEnvFile({ GITHUB_TOKEN: '' });
+}
+
+export async function gitHubOwnerOptions(): Promise<GitHubOwnerOption[]> {
+  return gitHubOwners(requireToken().token);
+}
+
+/* ---------- one project ---------- */
+
+/** What GitHub last said about each project's `main`, so the flag doesn't ask on every poll. */
+const remoteChecks = new Map<string, { at: number; head: string | null; error: string | null }>();
+
+/** GitHub allows letters, digits, `.`, `-` and `_` in a repository name. */
+export function repoNameFor(projectName: string): string {
+  const name = projectName
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9._]+/g, '-')
+    .replace(/^[-.]+|[-.]+$/g, '');
+  return name || 'writing-project';
+}
+
+function webUrl(cloneUrl: string): string {
+  return cloneUrl.replace(/\.git$/, '');
+}
+
+function busyReason(store: ProjectStore): string | null {
+  if (isMerging(store.projectId) || listJobs(store.projectId).some((j) => j.status === 'running')) return 'Wait for the running tasks to finish before saving to GitHub.';
+  return null;
+}
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+export async function projectGitHubStatus(store: ProjectStore, opts: { askGitHub: boolean } = { askGitHub: true }): Promise<GitHubProjectStatus> {
+  const name = store.projectId.split('/').pop() ?? store.projectId;
+  const base = { suggestedRepoName: repoNameFor(name), repoUrl: null, changedFiles: 0, savedAt: null };
+  const dir = store.localDir();
+  if (!dir) return { ...base, state: 'unavailable', message: 'Projects are not stored on this computer', canSave: false, cannotSaveReason: 'GitHub saving needs projects in a folder on this computer.' };
+  const busy = busyReason(store);
+  const signedIn = token() !== null;
+  const notSignedIn = signedIn ? null : 'Sign in to GitHub first.';
+  if (!(await isGitFolder(dir))) {
+    return { ...base, state: 'local-only', message: 'Your work is only on this computer', canSave: !busy, cannotSaveReason: busy };
+  }
+  const url = await remoteUrl(dir);
+  if (!url) return { ...base, state: 'unavailable', message: 'This folder is a git folder of its own', canSave: false, cannotSaveReason: 'The project folder is already a git folder with no GitHub repository set; SkAIWriter leaves it alone.' };
+
+  const local = await gitStatus(dir);
+  const ahead = local.changed.length > 0 || local.head !== local.pushed;
+  const common = { ...base, repoUrl: webUrl(url), changedFiles: local.changed.length, savedAt: local.pushedAt };
+
+  let check = remoteChecks.get(store.projectId) ?? null;
+  if (signedIn && opts.askGitHub && (!check || Date.now() - check.at > REMOTE_CHECK_MS)) {
+    try {
+      check = { at: Date.now(), head: await remoteHead(dir, requireToken()), error: null };
+    } catch (err) {
+      check = { at: Date.now(), head: null, error: err instanceof Error ? err.message : String(err) };
+    }
+    remoteChecks.set(store.projectId, check);
+  }
+
+  const newer = check && !check.error && check.head !== null && check.head !== local.pushed && !(await hasCommit(dir, check.head));
+  let state: GitHubSaveState;
+  let message: string;
+  if (!signedIn) {
+    state = 'signed-out';
+    message = ahead ? 'Sign in to GitHub: your latest work is only on this computer' : 'Saved to GitHub';
+  } else if (newer) {
+    state = 'newer';
+    message = 'Newer on GitHub: saved from another computer';
+  } else if (ahead && check?.error) {
+    state = 'unreachable';
+    message = "Can't reach GitHub: your latest work is only on this computer";
+  } else if (ahead) {
+    state = 'behind';
+    message = local.changed.length ? `${plural(local.changed.length, 'change')} only on this computer` : 'Changes only on this computer';
+  } else {
+    state = 'saved';
+    message = 'Saved to GitHub';
+  }
+  const cannotSaveReason =
+    notSignedIn ??
+    busy ??
+    (newer ? "GitHub has a save this computer doesn't have. Bringing it in is the next part being built; saving now would overwrite it, so it is refused." : null);
+  return { ...common, state, message, canSave: cannotSaveReason === null, cannotSaveReason };
+}
+
+export interface FirstSave {
+  owner: string;
+  repoName: string;
+  isPrivate: boolean;
+}
+
+/**
+ * Save the project to GitHub: commit everything that changed and push. The first save makes the
+ * repository (owner, name, private or public) and turns the project folder into its git folder.
+ */
+export async function saveProjectToGitHub(store: ProjectStore, first: FirstSave | null): Promise<GitHubSaveResult> {
+  const auth = requireToken();
+  const dir = store.localDir();
+  if (!dir) throw new GitHubSaveError('GitHub saving needs projects in a folder on this computer.');
+  const busy = busyReason(store);
+  if (busy) throw new GitHubSaveError(busy);
+  const me = await signedInAccount();
+  if (!me) throw new GitHubNotSignedInError('Sign in to GitHub first');
+
+  if (!(await isGitFolder(dir))) {
+    if (!first) throw new GitHubSaveError('Choose where on GitHub to save this project.');
+    const owner = (await gitHubOwners(auth.token)).find((o) => o.login.toLowerCase() === first.owner.toLowerCase());
+    if (!owner) throw new GitHubSaveError(`"${first.owner}" is not your account or one of your organizations on GitHub.`);
+    const repo = await createGitHubRepo(auth.token, owner, first.repoName.trim(), first.isPrivate, `A writing project made with SkAIWriter`);
+    await initGitFolder(dir, repo.cloneUrl);
+    log.info({ project: store.projectId, repo: repo.htmlUrl }, 'Made a GitHub repository for the project');
+  } else {
+    if (!(await remoteUrl(dir))) throw new GitHubSaveError('The project folder is already a git folder with no GitHub repository set; SkAIWriter leaves it alone.');
+    const head = await remoteHead(dir, auth);
+    remoteChecks.set(store.projectId, { at: Date.now(), head, error: null });
+    if (head && !(await hasCommit(dir, head))) throw new GitHubSaveError("GitHub has a save this computer doesn't have, so this save would overwrite it. Nothing was sent.");
+  }
+
+  await writeShareFiles(store);
+  const latest = await store.latestVersion();
+  const { oid, skipped } = await commitAll(dir, `Saved from SkAIWriter${latest ? ` at v${String(latest).padStart(4, '0')}` : ''}`, { name: me.login, email: noreplyEmail(me) }, MAX_FILE_BYTES);
+  const before = await gitStatus(dir);
+  if (before.head && before.head !== before.pushed) await push(dir, auth);
+  const after = await gitStatus(dir);
+  remoteChecks.set(store.projectId, { at: Date.now(), head: after.pushed, error: null });
+  return { status: await projectGitHubStatus(store, { askGitHub: false }), committed: oid !== null, skipped };
+}
+
+/** The flag for the project list: no call to GitHub, only what this computer knows and the last answer. */
+export async function projectGitHubFlag(store: ProjectStore): Promise<{ state: GitHubSaveState; message: string }> {
+  try {
+    const s = await projectGitHubStatus(store, { askGitHub: false });
+    return { state: s.state, message: s.message };
+  } catch (err) {
+    log.warn({ err, project: store.projectId }, 'Could not read the project’s GitHub state');
+    return { state: 'unavailable', message: 'GitHub state unknown' };
+  }
+}
+
+/* ---------- the files a save writes ---------- */
+
+/**
+ * What a save leaves out (PLAN): snapshots, audio caches, picture attempts (the chosen pictures
+ * are in each version's images/), and PDF builds. Anything over 100 MB is left out and named.
+ */
+const IGNORE = `# Written by SkAIWriter on every save to GitHub; edits here are replaced.
+/${SNAPSHOTS_DIR}/
+/${AUDIO_DIR}/
+/${IMAGES_DIR}/
+/${OUTPUT_DIR}/*/${VERSION_PDF_BUILDS}/
+/${OUTPUT_DIR}/*/build-*.pdf
+.DS_Store
+`;
+
+async function writeShareFiles(store: ProjectStore): Promise<void> {
+  const meta = await store.readMeta();
+  const name = store.projectId.split('/').pop() ?? store.projectId;
+  const title = meta.fields.workingTitle?.trim() || name;
+  const latest = await store.latestVersion();
+  const draft = latest ? `${OUTPUT_DIR}/v${String(latest).padStart(4, '0')}/draft/` : null;
+  const readme = `---
+tool: SkAIWriter
+toolRepo: https://github.com/SkAIWriter/skaiwriter
+toolVersion: ${appVersion()}
+---
+
+# ${title}
+
+A writing project made with [SkAIWriter](https://github.com/SkAIWriter/skaiwriter), where one author and a team of AI agents take a written work from idea to publication.
+
+${draft ? `The latest version is v${String(latest).padStart(4, '0')}: its text is in [\`${draft}\`](${encodeURI(draft)}).` : 'No version of the text has been made yet.'}
+
+- \`author/\`: everything the author wrote or uploaded, exactly as given.
+- \`${ASSISTANT_DIR}/\`: the story's notes ("sauce"), the agents and their working files.
+- \`${OUTPUT_DIR}/\`: every version of the text, each with the notes that matched it and a record of who and what made it.
+- \`trace/\`: every call to an AI service, and what it cost.
+
+Open it in SkAIWriter to keep working on it.
+`;
+  await store.writeShareFile(SHARE_README, readme);
+  await store.writeShareFile(SHARE_IGNORE, IGNORE);
+}

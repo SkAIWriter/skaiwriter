@@ -1,3 +1,4 @@
+import type { GitHubSaveState } from './api.js';
 import { z } from 'zod';
 import { PlannedImageSchema, ProposalImageSchema } from './images.js';
 import { MergeRunSchema } from './merge.js';
@@ -91,7 +92,7 @@ export interface WorkspaceNode {
   path: string;
   children: WorkspaceNode[];
   /** For a project: what the chooser shows about it. */
-  summary?: { latestVersion: number; format: string; pending: number };
+  summary?: { latestVersion: number; format: string; pending: number; github: { state: GitHubSaveState; message: string } };
 }
 
 export interface ProjectFileNode {

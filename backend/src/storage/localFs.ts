@@ -21,6 +21,10 @@ export class LocalFsStorage implements StorageService {
     this.description = root;
   }
 
+  localPath(p: string): string {
+    return this.abs(p);
+  }
+
   private abs(p: string): string {
     return path.join(this.root, ...normalizePath(p).split('/'));
   }

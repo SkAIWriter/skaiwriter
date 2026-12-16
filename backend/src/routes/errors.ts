@@ -20,6 +20,9 @@ import { PronunciationFileError } from '../projects/pronunciation';
 import { AgentOutputError, BudgetExceededError } from '../agents/runner';
 import { AgentDefinitionError } from '../agents/definitions';
 import { LlmRefusalError, LlmTruncatedError, ProviderNotConfiguredError } from '../providers/llm/types';
+import { GitHubNotSignedInError, GitHubSaveError } from '../projects/github';
+import { GitHubError } from '../providers/github';
+import { GitRemoteError } from '../providers/git';
 
 const log = createLogger('Http');
 
@@ -43,11 +46,13 @@ function statusFor(err: unknown): number {
     err instanceof PronunciationFileError ||
     err instanceof FolderRuleError ||
     err instanceof WorkspaceError ||
-    err instanceof StorageExistsError
+    err instanceof StorageExistsError ||
+    err instanceof GitHubSaveError
   )
     return 409;
   if (err instanceof BudgetExceededError) return 402;
-  if (err instanceof ProviderNotConfiguredError || err instanceof AgentDefinitionError) return 412;
+  if (err instanceof ProviderNotConfiguredError || err instanceof AgentDefinitionError || err instanceof GitHubNotSignedInError) return 412;
+  if (err instanceof GitHubError || err instanceof GitRemoteError) return 502;
   if (err instanceof LlmRefusalError || err instanceof LlmTruncatedError || err instanceof AgentOutputError || err instanceof ImageRefusedError) return 502;
   return 500;
 }
