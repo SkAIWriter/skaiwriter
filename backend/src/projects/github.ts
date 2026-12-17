@@ -390,7 +390,9 @@ export async function openProjectFromRepo(workspace: Workspace, parent: string, 
     if (!(await workspace.isProject(staged))) throw new GitHubSaveError('That repository is not a SkAIWriter project: it has no project.json at the top.');
     const meta = await workspace.project(staged).readMeta();
     const repoName = url.replace(/\.git$/, '').split('/').pop() ?? 'Project';
-    const path = await workspace.placeProject(staged, meta.fields.workingTitle?.trim() || repoName);
+    // An example arrives under its own name: Circle Pond's working title is written "circle pond".
+    const example = EXAMPLES.find((e) => sameRepo(e.url, url));
+    const path = await workspace.placeProject(staged, example?.name ?? (meta.fields.workingTitle?.trim() || repoName));
     log.info({ project: path, url }, 'Opened a project from GitHub');
     return path;
   } catch (err) {
