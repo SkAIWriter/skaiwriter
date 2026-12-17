@@ -394,7 +394,7 @@ export function PictureDialog({
           </div>
         )}
 
-        {s && !s.models.length && <p className="text-sm text-warn">Pictures need a Gemini or OpenAI key on the Config screen.</p>}
+        {s && !s.models.length && <p className="text-sm text-warn">Pictures need a Gemini or OpenAI key, set with the key icon (top right).</p>}
         <CapWarning show={overCap} />
         <ErrorNote error={generate.error ?? saveStyle.error} />
         <div className="flex items-center gap-3">

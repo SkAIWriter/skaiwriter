@@ -79,7 +79,7 @@ To get a free key:
 
 1. Go to [aistudio.google.com](https://aistudio.google.com) and sign in with a Google account.
 2. Click **Get API key**, then **Create API key**, and copy the key.
-3. In SkAIWriter, paste it under **Google (Gemini)**: on the **Config** screen, or in the dialog that asks for a key.
+3. In SkAIWriter, paste it under **Google (Gemini)**: under the key icon at the top right, or in the dialog that asks for a key.
 
 ## Try it with no keys and no cost
 
@@ -98,7 +98,7 @@ Open http://127.0.0.1:5190. Every model answer comes from a canned local server,
 npm start
 ```
 
-Open http://127.0.0.1:5190 and enter your keys on the **Config** screen (top right). They're saved in `.env` in the repo folder, which git ignores. You can also copy `.env.example` to `.env` and fill it in.
+Open http://127.0.0.1:5190 and enter your keys under the key icon at the top right. They're saved in `.env` in the repo folder, which git ignores. You can also copy `.env.example` to `.env` and fill it in.
 
 Your projects are kept in `~/SkAIWriter/projects` (set `SKAIWRITER_PROJECTS_DIR` to change that). Keys never go into a project folder.
 

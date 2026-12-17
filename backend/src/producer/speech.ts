@@ -25,7 +25,7 @@ const log = createLogger('Speech');
 
 function requireTts(): TtsProvider {
   const provider = ttsProvider();
-  if (!provider) throw new ProviderNotConfiguredError('Read-aloud needs an OpenAI or ElevenLabs key on the Config screen.');
+  if (!provider) throw new ProviderNotConfiguredError('Read-aloud needs an OpenAI or ElevenLabs key, set with the key icon (top right).');
   return provider;
 }
 

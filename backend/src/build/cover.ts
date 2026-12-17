@@ -230,7 +230,7 @@ export async function startCover(store: ProjectStore, req: CoverRunRequest): Pro
   const keptArt = req.art === 'keep' ? (from ? from.art.id : state.run?.art) : undefined;
   if (req.art === 'keep' && !keptArt) throw new CoverError('There is no art to keep yet. Paint new art.');
   const model = req.art === 'new' ? (req.model ? imageModel(req.model) : (imageModels()[0] ?? null)) : null;
-  if (req.art === 'new' && !model) throw new ProviderNotConfiguredError('Painting cover art needs an image model: add a Gemini or OpenAI key on the Config screen.');
+  if (req.art === 'new' && !model) throw new ProviderNotConfiguredError('Painting cover art needs an image model: add a Gemini or OpenAI key, set with the key icon (top right).');
   if (req.art === 'new' && !design && !note) throw new CoverError('Describe the cover’s design first.');
 
   const keep = await layoutEstimate(store);

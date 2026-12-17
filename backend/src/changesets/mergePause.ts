@@ -22,7 +22,7 @@ export function pauseFor(err: unknown, step = ''): Omit<MergePause, 'at'> {
     return { code: 'budget', owner: 'author', text: "The project's spend cap is reached. Raise the cap in the project settings, then resume.", detail: message };
   }
   if (err instanceof ProviderNotConfiguredError) {
-    return { code: 'service', owner: 'outside', text: 'A model service the merge needs has no key. Add it on the Config screen, then resume.', detail: message };
+    return { code: 'service', owner: 'outside', text: 'A model service the merge needs has no key. Add it with the key icon (top right), then resume.', detail: message };
   }
   const status = httpStatusOf(err);
   // Anthropic answers an account over its own spend limit with a 400: "You have reached your
@@ -31,7 +31,7 @@ export function pauseFor(err: unknown, step = ''): Omit<MergePause, 'at'> {
     return { code: 'service', owner: 'outside', text: "A model service says the account is out of funds or over its quota. Top it up with the provider, then resume.", detail: message };
   }
   if (status === 401 || status === 403) {
-    return { code: 'service', owner: 'outside', text: 'A model service refused its key. Check the key on the Config screen, then resume.', detail: message };
+    return { code: 'service', owner: 'outside', text: 'A model service refused its key. Check the key with the key icon (top right), then resume.', detail: message };
   }
   if (status === 429 || (status !== null && status >= 500)) {
     return { code: 'service', owner: 'outside', text: 'A model service keeps failing or is overloaded. Resume in a few minutes.', detail: message };

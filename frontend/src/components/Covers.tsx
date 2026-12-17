@@ -442,7 +442,7 @@ function CoverForm({ pid, studio, from, onStartOver, disabled }: { pid: string; 
               </div>
             </div>
           )}
-          {!studio.models.length && <p className="text-warn">Painting cover art needs a Gemini or OpenAI key on the Config screen.</p>}
+          {!studio.models.length && <p className="text-warn">Painting cover art needs a Gemini or OpenAI key, set with the key icon (top right).</p>}
         </div>
       )}
 

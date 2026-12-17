@@ -189,7 +189,7 @@ function searchesOf(value: unknown): string[] {
 function searchNote(configured: boolean): string {
   return configured
     ? `## Web search\n\nYou can search the web before you answer: put up to ${MAX_SEARCHES} queries in search and give nothing else yet. You will get each query's results (title, link, snippet), and then you answer. Search when the author asks you to look something up, or when your answer rests on real-world facts you are unsure of or that may have changed. Name the links you used. Otherwise leave search empty.`
-    : '## Web search\n\nWeb search is not set up: there is no Brave, Gemini or Anthropic key on the Config screen. Leave search empty. If the author asks you to look something up, say that, and answer from what you know, saying it is unchecked.';
+    : '## Web search\n\nWeb search is not set up: there is no Brave, Gemini or Anthropic key set. Leave search empty. If the author asks you to look something up, say that, and answer from what you know, saying it is unchecked.';
 }
 
 /** What a partner returns when consulted. */

@@ -97,7 +97,7 @@ export class ProviderNotConfiguredError extends Error {}
 /** No provider has a key at all. The page answers it with a dialog to add one, then retries. */
 export class NoModelKeyError extends ProviderNotConfiguredError {
   constructor() {
-    super('This step needs an AI model. Add a key for any one model provider (Anthropic, OpenAI, Google Gemini or xAI) on the Config screen.');
+    super('This step needs an AI model. Add a key for any one model provider (Anthropic, OpenAI, Google Gemini or xAI) with the key icon (top right).');
   }
 }
 

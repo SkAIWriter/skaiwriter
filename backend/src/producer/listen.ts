@@ -89,7 +89,7 @@ async function currentDraftFile(store: ProjectStore, path: string): Promise<{ ve
 
 function requireRealtime(): RealtimeProvider {
   const provider = realtimeProvider();
-  if (!provider) throw new ProviderNotConfiguredError('Listen and edit needs an OpenAI key on the Config screen.');
+  if (!provider) throw new ProviderNotConfiguredError('Listen and edit needs an OpenAI key, set with the key icon (top right).');
   return provider;
 }
 

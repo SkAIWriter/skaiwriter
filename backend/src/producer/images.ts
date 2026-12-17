@@ -87,7 +87,7 @@ export function newId(caption: string): string {
  */
 export async function generateImage(store: ProjectStore, req: ImageGenerateRequest, plannedId?: string): Promise<ImageRecord> {
   const model = imageModel(req.model);
-  if (!model) throw new ProviderNotConfiguredError(`The image model ${req.model} needs its key on the Config screen.`);
+  if (!model) throw new ProviderNotConfiguredError(`The image model ${req.model} needs its key, set with the key icon (top right).`);
   const prompt = req.prompt.trim();
   if (!prompt) throw new ImageError('Describe the picture first.');
 

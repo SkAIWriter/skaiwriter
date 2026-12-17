@@ -29,7 +29,7 @@ export function isWebSearchConfigured(): boolean {
 export async function searchWeb(sink: TraceSink, traceId: string, query: string, count = 6): Promise<WebSearchResponse> {
   const providers = webSearchProviders();
   if (!providers.length) {
-    return { ok: false, errorMessage: 'Web search is not configured. Add a Brave, Gemini or Anthropic key on the Config screen.', durationMs: 0 };
+    return { ok: false, errorMessage: 'Web search is not configured. Add a Brave, Gemini or Anthropic key with the key icon (top right).', durationMs: 0 };
   }
   const errors: string[] = [];
   let durationMs = 0;

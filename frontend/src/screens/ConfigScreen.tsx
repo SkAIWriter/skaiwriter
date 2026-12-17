@@ -28,7 +28,7 @@ export function ConfigScreen() {
   return (
     <div className="flex h-full flex-col">
       <TopBar>
-        <span className="text-sm text-muted">/ Config</span>
+        <span className="text-sm text-muted">/ AI keys</span>
       </TopBar>
       <main className="mx-auto w-full max-w-2xl flex-1 overflow-y-auto px-4 py-8">
         <button
@@ -39,7 +39,7 @@ export function ConfigScreen() {
         >
           <ArrowLeft size={15} /> Back
         </button>
-        <h1 className="text-xl font-semibold">Config</h1>
+        <h1 className="text-xl font-semibold">AI keys</h1>
         <p className="mt-1 text-sm text-muted">
           Keys are saved to <code className="font-mono">.env</code> in the SkAIWriter folder, never inside a project. Leave a key
           blank to keep the current one.

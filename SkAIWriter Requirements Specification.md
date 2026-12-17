@@ -329,7 +329,7 @@ The top level offers two choices, Config or Choose project. Inside a project, th
 
 | Screen | Must provide |
 | --- | --- |
-| Config | Entry of API keys. Other settings will be added later. |
+| Config ("AI keys", the key icon at the top right of every screen) | Entry of API keys. Other settings will be added later. |
 | Choose project | A project folder tree, with the options to add a folder or add a project. |
 | New project | A dialog asking for a few key fields, starting with target format. All may be left blank (section 3). |
 | Project view: canvas (left) | The file tree for this project. The author can navigate to any file and view or edit it. Edits are tracked until the commit merge. |

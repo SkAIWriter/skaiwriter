@@ -3,7 +3,7 @@ import { Link, NavLink } from 'react-router';
 import { KeyRound } from 'lucide-react';
 import { HelpButton } from './About';
 
-/** The bar on every screen: the name (home is the project list), a breadcrumb, screen controls, and Config. */
+/** The bar on every screen: the name (home is the project list), a breadcrumb, screen controls, Help, and the key icon for Config. */
 export function TopBar({ children, end }: { children?: ReactNode; end?: ReactNode }) {
   return (
     <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-surface px-4">
@@ -16,10 +16,11 @@ export function TopBar({ children, end }: { children?: ReactNode; end?: ReactNod
         <HelpButton />
         <NavLink
           to="/config"
-          title="API keys and default models"
-          className={({ isActive }) => `inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium ${isActive ? 'bg-sunken text-ink' : 'text-muted hover:bg-sunken hover:text-ink'}`}
+          title="Set AI keys"
+          aria-label="Set AI keys"
+          className={({ isActive }) => `inline-flex h-7 w-7 items-center justify-center rounded-md ${isActive ? 'bg-sunken text-ink' : 'text-muted hover:bg-sunken hover:text-ink'}`}
         >
-          <KeyRound size={14} /> Config
+          <KeyRound size={15} />
         </NavLink>
       </div>
     </header>

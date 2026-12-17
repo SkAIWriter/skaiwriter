@@ -873,7 +873,7 @@ export async function runRound(store: ProjectStore, ctl: RoundControl): Promise<
       const carriedPictures = previous.length ? (cs.proposal?.plannedImages ?? []) : [];
       if (!plan.output.pictures.plan && !carriedPictures.length) return;
       if (!imageModels().length) {
-        s.questions.push({ text: 'Pictures need a Gemini or OpenAI key on the Config screen; none were planned.', intentIds: [] });
+        s.questions.push({ text: 'Pictures need a Gemini or OpenAI key, set with the key icon (top right); none were planned.', intentIds: [] });
         return;
       }
       if (!plan.output.pictures.plan) {

@@ -19,7 +19,7 @@ const PICTURES_AT_ONCE = 3;
 export async function picturesToMake(store: ProjectStore, planned: PlannedImage[], modelId: string): Promise<{ todo: PlannedImage[]; usd: number; model: string }> {
   const model = imageModel(modelId) ?? imageModels()[0];
   if (!planned.length) return { todo: [], usd: 0, model: '' };
-  if (!model) throw new ProviderNotConfiguredError('Making pictures needs a Gemini or OpenAI key on the Config screen.');
+  if (!model) throw new ProviderNotConfiguredError('Making pictures needs a Gemini or OpenAI key, set with the key icon (top right).');
   const todo: PlannedImage[] = [];
   for (const p of planned) if (!(await readImageOptional(store, p.id))?.attempts.length) todo.push(p);
   return { todo, usd: (perImageUsd(model) ?? 0) * todo.length, model: `${model.provider}/${model.model}` };
