@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { BookOpen, CheckCircle2, Circle, GitPullRequestArrow, MessageSquare } from 'lucide-react';
-import { versionName, type ProjectState } from '@skai/shared';
+import { BookOpen, CheckCircle2, Circle, FileDown, GitPullRequestArrow, MessageSquare, PenLine } from 'lucide-react';
+import { versionName, type ProjectOverview, type ProjectState } from '@skai/shared';
 import { api } from '../api/client';
 import { ago } from '../lib/time';
 import { Button, ErrorNote, usd } from './ui';
+import { useOutputs } from './ProjectActions';
 
 /** The project's home page: where the work stands, what has been made from it, and what it has cost. */
 export function ProjectHome({
@@ -14,6 +15,8 @@ export function ProjectHome({
   onOpenChat,
   onOpenMerge,
   onOpenDraft,
+  onOpenFile,
+  onAskProducer,
 }: {
   pid: string;
   project: ProjectState;
@@ -21,7 +24,10 @@ export function ProjectHome({
   onOpenChat: () => void;
   onOpenMerge: () => void;
   onOpenDraft: (() => void) | null;
+  onOpenFile: (path: string) => void;
+  onAskProducer: (text: string) => void;
 }) {
+  const outputs = useOutputs({ pid, project, onOpenFile, onAskProducer });
   // A new version, or new intents, change what this page shows.
   const overview = useQuery({ queryKey: ['overview', pid, project.latestVersion, project.merge.waitingIntentIds.length], queryFn: () => api.overview(pid), refetchInterval: 30_000 });
   const o = overview.data;
@@ -55,7 +61,18 @@ export function ProjectHome({
         </Banner>
       )}
 
-      {o?.firstStep && <FirstStep step={o.firstStep} waiting={o.pendingIntents} chatOpen={chatOpen} onOpenChat={onOpenChat} onOpenMerge={onOpenMerge} />}
+      {o && (
+        <NextStep
+          step={o.nextStep}
+          waiting={o.pendingIntents}
+          hasDraft={project.latestVersion > 0}
+          chatOpen={chatOpen}
+          onOpenChat={onOpenChat}
+          onOpenMerge={onOpenMerge}
+          onOpenDraft={onOpenDraft}
+          onSeeOutputs={() => document.getElementById(OUTPUTS_ID)?.scrollIntoView({ behavior: 'smooth' })}
+        />
+      )}
 
       <section className={`mt-8 grid grid-cols-2 gap-3 ${project.latestVersion ? 'lg:grid-cols-4' : ''}`}>
         {project.latestVersion > 0 && (
@@ -77,7 +94,7 @@ export function ProjectHome({
         </Stat>
       </section>
 
-      {onOpenDraft && (
+      {onOpenDraft && o?.nextStep !== 'edit-or-output' && (
         <div className="mt-4">
           <Button variant="primary" onClick={onOpenDraft}>
             <BookOpen size={15} /> Open the draft
@@ -86,84 +103,121 @@ export function ProjectHome({
       )}
 
       {project.latestVersion > 0 && o && (
-        <section className="mt-8 rounded-lg border border-line bg-surface p-5">
+        <section id={OUTPUTS_ID} className="mt-8 rounded-lg border border-line bg-surface p-5">
           <h2 className="font-semibold">Ready to publish</h2>
-          <p className="mt-1 text-xs text-muted">For {versionName(project.latestVersion)}. Make or update these from the Output menu at the top.</p>
+          <p className="mt-1 text-xs text-muted">For {versionName(project.latestVersion)}. These are also in the Output menu at the top.</p>
           <ul className="mt-4 divide-y divide-line text-sm">
-            <Output label="Print-ready PDF" done={o.outputs.pdfs.length > 0}>
+            <Output label="Print-ready PDF" done={o.outputs.pdfs.length > 0} onOpen={() => outputs.open('pdf')}>
               {o.outputs.pdfs.length ? o.outputs.pdfs.map((p) => `${p.name}, ${p.pages} pages`).join('; ') : 'Not built yet'}
             </Output>
-            <Output label="Cover" done={o.outputs.covers > 0}>
+            <Output label="Cover" done={o.outputs.covers > 0} onOpen={() => outputs.open('cover')}>
               {o.outputs.covers ? `${o.outputs.covers} version${o.outputs.covers === 1 ? '' : 's'}${o.outputs.currentCover ? `, c${String(o.outputs.currentCover).padStart(4, '0')} in use` : ''}` : 'Not made yet'}
             </Output>
-            <Output label="Ebook (EPUB)" done={o.outputs.ebookProblem === null}>
+            <Output label="Ebook (EPUB)" done={o.outputs.ebookProblem === null} onOpen={() => outputs.open('ebook')}>
               {o.outputs.ebookProblem ?? 'Ready to download'}
             </Output>
-            <Output label="Audiobook" done={o.outputs.audio}>
+            <Output label="Audiobook" done={o.outputs.audio} onOpen={() => outputs.open('book-audio')}>
               {o.outputs.audio ? 'The whole book has been read aloud' : 'Not made yet'}
             </Output>
-            <Output label="Authorship report" done>
+            <Output label="Authorship report" done onOpen={() => outputs.open('authorship')}>
               Ready: which words came from you and which from AI
             </Output>
           </ul>
         </section>
       )}
       <ErrorNote error={overview.error} />
+      {outputs.windows}
     </div>
   );
 }
 
-const FIRST_STEPS = {
-  start: {
-    title: 'Start by talking to the Producer about what you want to work on.',
-    text: 'Tell it your idea, who it is for, and anything you already have.',
-  },
-  'keep-talking': {
-    title: 'Keep talking to the Producer about what you want to write.',
-    text: 'As it understands what you want, it captures it as intents: the changes a merge will make. Then you can merge them into a first draft.',
-  },
-  merge: {
-    title: 'Ready for a first draft.',
-    text: 'Merge your changes turns what you and the Producer settled on into the first draft. You can keep talking first; anything new joins the waiting changes.',
-  },
-};
+const OUTPUTS_ID = 'project-outputs';
 
-/** Before the first draft: what to do next, from nothing at all to a first merge. */
-function FirstStep({
+/** What to do next, from nothing at all to a draft ready to publish. */
+function NextStep({
   step,
   waiting,
+  hasDraft,
   chatOpen,
   onOpenChat,
   onOpenMerge,
+  onOpenDraft,
+  onSeeOutputs,
 }: {
-  step: keyof typeof FIRST_STEPS;
+  step: ProjectOverview['nextStep'];
   waiting: number;
+  hasDraft: boolean;
   chatOpen: boolean;
   onOpenChat: () => void;
   onOpenMerge: () => void;
+  onOpenDraft: (() => void) | null;
+  onSeeOutputs: () => void;
 }) {
-  const s = FIRST_STEPS[step];
+  const chat = !chatOpen && (
+    <Button onClick={onOpenChat}>
+      <MessageSquare size={15} /> Open the Producer
+    </Button>
+  );
+  if (step === 'edit-or-output') {
+    return (
+      <section className="mt-8">
+        <h2 className="text-lg font-semibold">Your draft is ready. What next?</h2>
+        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Choice icon={<PenLine size={20} />} title="Make more edits" text="Tell the Producer what to change, or edit the draft yourself. Your edits wait as changes until you merge them into the next version.">
+            {onOpenDraft && (
+              <Button variant="primary" onClick={onOpenDraft}>
+                <BookOpen size={15} /> Open the draft
+              </Button>
+            )}
+            {chat}
+          </Choice>
+          <Choice icon={<FileDown size={20} />} title="Go to output" text="Make what you publish from this version: a print-ready PDF, a cover, an ebook, an audiobook.">
+            <Button variant="primary" onClick={onSeeOutputs}>
+              <FileDown size={15} /> See outputs
+            </Button>
+          </Choice>
+        </div>
+      </section>
+    );
+  }
+  const s = {
+    start: { title: 'Start by talking to the Producer about what you want to work on.', text: 'Tell it your idea, who it is for, and anything you already have.' },
+    'keep-talking': {
+      title: 'Keep talking to the Producer about what you want to write.',
+      text: 'As it understands what you want, it captures it as intents: the changes a merge will make. Then you can merge them into a draft.',
+    },
+    merge: {
+      title: 'Next step: merge your changes into a draft.',
+      text: `${waiting === 1 ? '1 change is' : `${waiting} changes are`} waiting. Merge your changes turns them into ${hasDraft ? 'the next version of the draft' : 'a first draft'}. You can keep talking first; anything new joins the waiting changes.`,
+    },
+  }[step];
   return (
     <section className="mt-8 rounded-lg border border-line bg-surface px-6 py-10 text-center">
       {step === 'merge' ? <GitPullRequestArrow size={28} className="mx-auto text-accent" /> : <MessageSquare size={28} className="mx-auto text-accent" />}
       <h2 className="mt-4 text-lg font-semibold">{s.title}</h2>
-      <p className="mx-auto mt-3 max-w-lg text-sm text-muted">
-        {step === 'merge' && `${waiting === 1 ? '1 change is' : `${waiting} changes are`} waiting. `}
-        {s.text}
-      </p>
+      <p className="mx-auto mt-3 max-w-lg text-sm text-muted">{s.text}</p>
       <div className="mt-6 flex justify-center gap-2">
         {step === 'merge' && (
           <Button variant="primary" onClick={onOpenMerge}>
             <GitPullRequestArrow size={15} /> Merge your changes
           </Button>
         )}
-        {!chatOpen && (
-          <Button variant={step === 'merge' ? 'secondary' : 'primary'} onClick={onOpenChat}>
-            <MessageSquare size={15} /> Open the Producer
-          </Button>
-        )}
+        {chat}
       </div>
     </section>
+  );
+}
+
+function Choice({ icon, title, text, children }: { icon: ReactNode; title: string; text: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col rounded-lg border border-line bg-surface p-5">
+      <div className="flex items-center gap-2 text-accent">
+        {icon}
+        <h3 className="font-semibold text-ink">{title}</h3>
+      </div>
+      <p className="mt-2 flex-1 text-sm text-muted">{text}</p>
+      <div className="mt-4 flex flex-wrap gap-2">{children}</div>
+    </div>
   );
 }
 
@@ -190,12 +244,15 @@ function Stat({ label, value, note, action, children }: { label: string; value: 
   );
 }
 
-function Output({ label, done, children }: { label: string; done: boolean; children: ReactNode }) {
+function Output({ label, done, onOpen, children }: { label: string; done: boolean; onOpen: () => void; children: ReactNode }) {
   return (
-    <li className="flex items-start gap-3 py-2.5">
-      {done ? <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-ok" /> : <Circle size={16} className="mt-0.5 shrink-0 text-muted" />}
+    <li className="flex items-center gap-3 py-2.5">
+      {done ? <CheckCircle2 size={16} className="shrink-0 text-ok" /> : <Circle size={16} className="shrink-0 text-muted" />}
       <span className="w-40 shrink-0 font-medium">{label}</span>
-      <span className={done ? '' : 'text-muted'}>{children}</span>
+      <span className={`flex-1 ${done ? '' : 'text-muted'}`}>{children}</span>
+      <Button size="sm" onClick={onOpen}>
+        Open
+      </Button>
     </li>
   );
 }

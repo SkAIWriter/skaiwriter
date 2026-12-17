@@ -192,6 +192,8 @@ export function ProjectScreen() {
               onOpenChat={() => setChatOpen(true)}
               onOpenMerge={() => setView(MERGE_VIEW)}
               onOpenDraft={firstChapter ? () => setView(firstChapter) : null}
+              onOpenFile={openFile}
+              onAskProducer={askProducer}
             />
           )}
           {!view.startsWith('::') && <FileEditor pid={pid} path={view} onOpenMerge={() => setView(MERGE_VIEW)} />}

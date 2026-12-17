@@ -25,7 +25,7 @@ export async function projectOverview(store: ProjectStore): Promise<ProjectOverv
 
   const pendingIntents = await store.pendingIntentCount();
   const chatted = (await store.listFiles(joinPath(AUTHOR_DIR, 'chat')).catch(() => [])).length > 0;
-  const firstStep = draft.version ? null : pendingIntents > 0 ? 'merge' : chatted ? 'keep-talking' : 'start';
+  const nextStep = pendingIntents > 0 ? 'merge' : draft.version ? 'edit-or-output' : chatted ? 'keep-talking' : 'start';
 
   return {
     version: draft.version,
@@ -33,7 +33,7 @@ export async function projectOverview(store: ProjectStore): Promise<ProjectOverv
     words: texts.reduce((sum, t) => sum + wordCount(t), 0),
     pictures,
     pendingIntents,
-    firstStep,
+    nextStep,
     lastWorkedAt: await store.lastAuthorInputAt(),
     outputs: { pdfs, covers: covers.count, currentCover: covers.current, ebookProblem: ebook.problem, audio },
   };

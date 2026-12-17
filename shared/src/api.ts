@@ -579,10 +579,10 @@ export interface ProjectOverview {
   /** When the author last added anything, or null. */
   lastWorkedAt: string | null;
   /**
-   * Before the first draft, what to do next: `start` (nothing done yet), `keep-talking` (chatted, nothing
-   * captured as an intent yet) or `merge` (intents wait). Null once there is a draft.
+   * What to do next: `start` (nothing done yet), `keep-talking` (chatted, nothing captured as an intent
+   * yet), `merge` (intents wait), or `edit-or-output` (a draft, nothing waiting: edit more, or publish).
    */
-  firstStep: 'start' | 'keep-talking' | 'merge' | null;
+  nextStep: 'start' | 'keep-talking' | 'merge' | 'edit-or-output';
   outputs: {
     /** Finished PDF builds of the latest version. */
     pdfs: { profile: string; name: string; pages: number }[];

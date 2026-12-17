@@ -21,7 +21,13 @@ function describeSnapshot(name: string): { when: string; label: string } {
 type OutputDialog = 'derive' | 'book-audio' | 'pdf' | 'cover' | 'ebook' | null;
 
 /** Everything made from the latest version: PDFs, the whole book read aloud, the authorship report, derivatives. */
-export function OutputMenu({ pid, project, onOpenFile, onAskProducer }: { pid: string; project: ProjectState; onOpenFile: (path: string) => void; onAskProducer: (text: string) => void }) {
+export type OutputKind = Exclude<OutputDialog, null> | 'authorship';
+
+/**
+ * The Output windows, for the Output menu and the project's home page: `open` opens one (the
+ * authorship report is made at once and opened as a file); `windows` must be rendered.
+ */
+export function useOutputs({ pid, project, onOpenFile, onAskProducer }: { pid: string; project: ProjectState; onOpenFile: (path: string) => void; onAskProducer: (text: string) => void }) {
   const qc = useQueryClient();
   const [open, setOpen] = useState<OutputDialog>(null);
   const [report, setReport] = useState<AuthorshipReport | null>(null);
@@ -35,28 +41,11 @@ export function OutputMenu({ pid, project, onOpenFile, onAskProducer }: { pid: s
     },
   });
   const v = project.latestVersion;
-  const noVersion = v === 0 ? 'Accept a first version to use this' : null;
-  const error = authorship.error;
-
-  return (
+  const windows = (
     <>
-      <Menu
-        label="Output"
-        icon={<FileDown size={14} />}
-        items={[
-          { label: 'PDF builds…', description: 'Your PDF profiles: build one, view it, tell the designer what to change', icon: <BookOpen size={15} />, onSelect: () => setOpen('pdf') },
-          { label: 'Cover…', description: 'The printed wraparound cover at its exact size: art, words, versions', icon: <BookImage size={15} />, onSelect: () => setOpen('cover') },
-          { label: 'Ebook (EPUB)…', description: 'A reflowable ebook for Kindle (KDP) and other stores. Free.', icon: <Tablet size={15} />, disabledReason: noVersion, onSelect: () => setOpen('ebook') },
-          { label: 'Listen to the whole book', description: 'One audio file, read in the background. Shows the cost first.', icon: <Headphones size={15} />, disabledReason: noVersion, onSelect: () => setOpen('book-audio') },
-          'divider',
-          { label: 'Authorship report', description: 'What you provided, which models and sources were used. Free.', icon: <FileCheck size={15} />, disabledReason: noVersion, onSelect: () => authorship.mutate() },
-          { label: 'Derive…', description: 'A blurb, synopsis or pitch from this version, saved once', icon: <Sparkles size={15} />, disabledReason: noVersion, onSelect: () => setOpen('derive') },
-        ]}
-      />
-      {authorship.isPending && <Loader2 size={14} className="animate-spin text-accent" aria-label="Working" />}
-      {error && (
+      {authorship.error && (
         <div className="fixed bottom-4 left-1/2 z-50 -translate-x-1/2">
-          <ErrorNote error={error} />
+          <ErrorNote error={authorship.error} />
         </div>
       )}
       {report && <AuthorshipNotice report={report} onClose={() => setReport(null)} />}
@@ -86,9 +75,37 @@ export function OutputMenu({ pid, project, onOpenFile, onAskProducer }: { pid: s
       )}
     </>
   );
+  return {
+    open: (kind: OutputKind) => (kind === 'authorship' ? authorship.mutate() : setOpen(kind)),
+    making: authorship.isPending,
+    windows,
+  };
 }
 
-/** The project itself: its name, fields and budget, snapshots, and cloning. */
+export function OutputMenu(props: { pid: string; project: ProjectState; onOpenFile: (path: string) => void; onAskProducer: (text: string) => void }) {
+  const outputs = useOutputs(props);
+  const noVersion = props.project.latestVersion === 0 ? 'Accept a first version to use this' : null;
+  return (
+    <>
+      <Menu
+        label="Output"
+        icon={<FileDown size={14} />}
+        items={[
+          { label: 'PDF builds…', description: 'Your PDF profiles: build one, view it, tell the designer what to change', icon: <BookOpen size={15} />, onSelect: () => outputs.open('pdf') },
+          { label: 'Cover…', description: 'The printed wraparound cover at its exact size: art, words, versions', icon: <BookImage size={15} />, onSelect: () => outputs.open('cover') },
+          { label: 'Ebook (EPUB)…', description: 'A reflowable ebook for Kindle (KDP) and other stores. Free.', icon: <Tablet size={15} />, disabledReason: noVersion, onSelect: () => outputs.open('ebook') },
+          { label: 'Listen to the whole book', description: 'One audio file, read in the background. Shows the cost first.', icon: <Headphones size={15} />, disabledReason: noVersion, onSelect: () => outputs.open('book-audio') },
+          'divider',
+          { label: 'Authorship report', description: 'What you provided, which models and sources were used. Free.', icon: <FileCheck size={15} />, disabledReason: noVersion, onSelect: () => outputs.open('authorship') },
+          { label: 'Derive…', description: 'A blurb, synopsis or pitch from this version, saved once', icon: <Sparkles size={15} />, disabledReason: noVersion, onSelect: () => outputs.open('derive') },
+        ]}
+      />
+      {outputs.making && <Loader2 size={14} className="animate-spin text-accent" aria-label="Working" />}
+      {outputs.windows}
+    </>
+  );
+}
+
 /** Keeping the project: snapshots, a clone, a copy on GitHub. */
 export function SaveMenu({ pid, project, onGitHub }: { pid: string; project: ProjectState; onGitHub: () => void }) {
   const [open, setOpen] = useState<'snapshots' | 'clone' | null>(null);
