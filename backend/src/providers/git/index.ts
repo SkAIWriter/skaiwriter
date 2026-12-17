@@ -157,11 +157,46 @@ export async function push(dir: string, auth: GitAuth): Promise<void> {
 }
 
 /** The commit `main` points at on the remote; null when the remote is still empty. */
-export async function remoteHead(dir: string, auth: GitAuth): Promise<string | null> {
+export async function remoteHead(dir: string, auth: GitAuth | null): Promise<string | null> {
   const url = await remoteUrl(dir);
   if (!url) return null;
-  const refs = await remoteError('Could not reach GitHub', () => git.listServerRefs({ http, url, prefix: `refs/heads/${BRANCH}`, onAuth: onAuth(auth) }));
+  const refs = await remoteError('Could not reach GitHub', () => git.listServerRefs({ http, url, prefix: `refs/heads/${BRANCH}`, ...(auth ? { onAuth: onAuth(auth) } : {}) }));
   return refs.find((r) => r.ref === `refs/heads/${BRANCH}`)?.oid ?? null;
+}
+
+/** Bring `main` from the remote into this folder's record of it (not into the files). Returns the commit; null when the remote is empty. */
+export async function fetchMain(dir: string, auth: GitAuth | null): Promise<string | null> {
+  const r = await remoteError('Could not get it from GitHub', () => git.fetch({ fs, http, dir, remote: REMOTE, ref: BRANCH, singleBranch: true, tags: false, ...(auth ? { onAuth: onAuth(auth) } : {}) }));
+  return r.fetchHead ?? null;
+}
+
+/** Whether `ancestor` is `oid` or in its history (both must be in this folder). */
+export async function isAncestor(dir: string, ancestor: string, oid: string): Promise<boolean> {
+  if (ancestor === oid) return true;
+  try {
+    return await git.isDescendent({ fs, dir, oid, ancestor, depth: -1 });
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Make the folder's files and `main` exactly commit `oid`: changed tracked files are overwritten,
+ * tracked files it lacks are removed, and files git has never seen (not ignored) are removed too.
+ * Ignored files stay. Callers keep anything they need first.
+ */
+export async function resetTo(dir: string, oid: string): Promise<{ removedUntracked: string[] }> {
+  await git.writeRef({ fs, dir, ref: `refs/heads/${BRANCH}`, value: oid, force: true });
+  await git.checkout({ fs, dir, ref: BRANCH, force: true });
+  const rows = await git.statusMatrix({ fs, dir });
+  const removedUntracked: string[] = [];
+  for (const [file, h, w] of rows) {
+    if (h === 0 && w !== 0) {
+      await fs.promises.rm(`${dir}/${file}`, { force: true });
+      removedUntracked.push(file);
+    }
+  }
+  return { removedUntracked };
 }
 
 /** Whether `oid` is this folder's HEAD or one of its ancestors: GitHub then has nothing this folder lacks. */

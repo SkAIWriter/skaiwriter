@@ -1,8 +1,9 @@
-import { SHARE_LICENCES, type GitHubAccountState, type GitHubExample, type GitHubFirstSave, type GitHubOwnerOption, type GitHubProjectStatus, type GitHubRepoOption, type GitHubSaveResult, type GitHubSaveState, type ProjectMeta } from '@skai/shared';
+import { SHARE_LICENCES, type GitHubAccountState, type GitHubExample, type GitHubFirstSave,
+  type GitHubGetLatestResult, type GitHubOwnerOption, type GitHubProjectStatus, type GitHubRepoOption, type GitHubSaveResult, type GitHubSaveState, type ProjectMeta } from '@skai/shared';
 import { isMerging } from '../changesets/service';
 import { appVersion, env, updateEnvFile } from '../env';
 import { createLogger } from '../logger';
-import { cloneInto, commitAll, gitStatus, hasCommit, initGitFolder, isGitFolder, push, remoteHead, remoteUrl, type GitAuth } from '../providers/git';
+import { cloneInto, commitAll, fetchMain, gitStatus, hasCommit, initGitFolder, isAncestor, isGitFolder, push, remoteHead, remoteUrl, resetTo, type GitAuth } from '../providers/git';
 import {
   createGitHubRepo,
   gitHubAccount,
@@ -160,14 +161,15 @@ function busyReason(store: ProjectStore): string | null {
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-export async function projectGitHubStatus(store: ProjectStore, opts: { askGitHub: boolean } = { askGitHub: true }): Promise<GitHubProjectStatus> {
+/** `askGitHub`: ask GitHub when the last answer is older than a few minutes; `fresh`: ask now (opening a project, which must see a save made a minute ago elsewhere). */
+export async function projectGitHubStatus(store: ProjectStore, opts: { askGitHub: boolean; fresh?: boolean } = { askGitHub: true }): Promise<GitHubProjectStatus> {
   const name = store.projectId.split('/').pop() ?? store.projectId;
-  const base = { suggestedRepoName: repoNameFor(name), repoUrl: null, changedFiles: 0, savedAt: null };
+  const none = { canGetLatest: false, cannotGetLatestReason: null, localWork: false };
+  const base = { suggestedRepoName: repoNameFor(name), repoUrl: null, changedFiles: 0, savedAt: null, ...none };
   const dir = store.localDir();
   if (!dir) return { ...base, state: 'unavailable', message: 'Projects are not stored on this computer', canSave: false, cannotSaveReason: 'GitHub saving needs projects in a folder on this computer.' };
   const busy = busyReason(store);
   const signedIn = token() !== null;
-  const notSignedIn = signedIn ? null : 'Sign in to GitHub first.';
   if (!(await isGitFolder(dir))) {
     return { ...base, state: 'local-only', message: 'Your work is only on this computer', canSave: !busy, cannotSaveReason: busy };
   }
@@ -175,43 +177,71 @@ export async function projectGitHubStatus(store: ProjectStore, opts: { askGitHub
   if (!url) return { ...base, state: 'unavailable', message: 'This folder is a git folder of its own', canSave: false, cannotSaveReason: 'The project folder is already a git folder with no GitHub repository set; SkAIWriter leaves it alone.' };
 
   const local = await gitStatus(dir);
-  const ahead = local.changed.length > 0 || local.head !== local.pushed;
-  const common = { ...base, repoUrl: webUrl(url), changedFiles: local.changed.length, savedAt: local.pushedAt };
+  const localWork = local.changed.length > 0 || (local.head !== null && (local.pushed === null || !(await isAncestor(dir, local.head, local.pushed))));
+  const common = { ...base, repoUrl: webUrl(url), changedFiles: local.changed.length, savedAt: local.pushedAt, localWork };
 
+  // A public repository answers without a sign-in, so the flag works for an example opened by anyone.
   let check = remoteChecks.get(store.projectId) ?? null;
-  if (signedIn && opts.askGitHub && (!check || Date.now() - check.at > REMOTE_CHECK_MS)) {
+  if (opts.fresh || (opts.askGitHub && (!check || Date.now() - check.at > REMOTE_CHECK_MS))) {
     try {
-      check = { at: Date.now(), head: await remoteHead(dir, requireToken()), error: null };
+      const t = token();
+      check = { at: Date.now(), head: await remoteHead(dir, t ? { token: t } : null), error: null };
     } catch (err) {
       check = { at: Date.now(), head: null, error: err instanceof Error ? err.message : String(err) };
     }
     remoteChecks.set(store.projectId, check);
   }
 
-  const newer = check && !check.error && check.head !== null && check.head !== local.pushed && !(await hasCommit(dir, check.head));
+  const newer = check !== null && !check.error && check.head !== null && !(await hasCommit(dir, check.head));
   let state: GitHubSaveState;
   let message: string;
-  if (!signedIn) {
-    state = 'signed-out';
-    message = ahead ? 'Sign in to GitHub: your latest work is only on this computer' : 'Saved to GitHub';
-  } else if (newer) {
+  if (newer) {
     state = 'newer';
-    message = 'Newer on GitHub: saved from another computer';
-  } else if (ahead && check?.error) {
+    message = 'Newer version on GitHub';
+  } else if (localWork && !signedIn) {
+    state = 'signed-out';
+    message = 'Sign in to GitHub: your latest work is only on this computer';
+  } else if (localWork && check?.error) {
     state = 'unreachable';
     message = "Can't reach GitHub: your latest work is only on this computer";
-  } else if (ahead) {
+  } else if (localWork) {
     state = 'behind';
     message = local.changed.length ? `${plural(local.changed.length, 'change')} only on this computer` : 'Changes only on this computer';
   } else {
     state = 'saved';
     message = 'Saved to GitHub';
   }
-  const cannotSaveReason =
-    notSignedIn ??
-    busy ??
-    (newer ? "GitHub has a save this computer doesn't have. Bringing it in is the next part being built; saving now would overwrite it, so it is refused." : null);
-  return { ...common, state, message, canSave: cannotSaveReason === null, cannotSaveReason };
+  const cannotSaveReason = (signedIn ? null : 'Sign in to GitHub first.') ?? busy ?? (newer ? 'GitHub has a newer version. Get the latest first, so this save does not overwrite it.' : null);
+  const cannotGetLatestReason = newer ? busy : null;
+  return { ...common, state, message, canSave: cannotSaveReason === null, cannotSaveReason, canGetLatest: newer && !busy, cannotGetLatestReason };
+}
+
+/**
+ * Get the latest from GitHub (PLAN "Get latest"). When this computer has nothing GitHub lacks, the
+ * project simply becomes GitHub's version. When both changed, combining them is not built yet:
+ * with `setAsideLocal` the project becomes GitHub's version and this computer's work is kept in a
+ * snapshot first; without it, nothing changes.
+ */
+export async function getLatestFromGitHub(store: ProjectStore, setAsideLocal: boolean): Promise<GitHubGetLatestResult> {
+  const dir = store.localDir();
+  if (!dir || !(await isGitFolder(dir)) || !(await remoteUrl(dir))) throw new GitHubSaveError('This project is not saved to GitHub.');
+  const busy = busyReason(store);
+  if (busy) throw new GitHubSaveError(busy.replace('saving to GitHub', 'getting the latest from GitHub'));
+  const t = token();
+  const latest = await fetchMain(dir, t ? { token: t } : null);
+  remoteChecks.set(store.projectId, { at: Date.now(), head: latest, error: null });
+  if (!latest || (await hasCommit(dir, latest))) return { status: await projectGitHubStatus(store, { askGitHub: false }), snapshot: null };
+
+  const local = await gitStatus(dir);
+  const localWork = local.changed.length > 0 || (local.head !== null && !(await isAncestor(dir, local.head, latest)));
+  if (localWork && !setAsideLocal) {
+    throw new GitHubSaveError("This computer has work that isn't on GitHub, and GitHub has a newer version. Combining the two isn't built yet: you can take GitHub's version, and this computer's work is kept in a snapshot.");
+  }
+  const snapshot = localWork ? await store.saveSnapshot('before-get-latest') : null;
+  await resetTo(dir, latest);
+  await store.ensureFolders();
+  log.info({ project: store.projectId, commit: latest, snapshot }, 'Got the latest from GitHub');
+  return { status: await projectGitHubStatus(store, { askGitHub: false }), snapshot };
 }
 
 /**
@@ -253,10 +283,10 @@ export async function saveProjectToGitHub(store: ProjectStore, first: GitHubFirs
   return { status: await projectGitHubStatus(store, { askGitHub: false }), committed: oid !== null, skipped };
 }
 
-/** The flag for the project list: no call to GitHub, only what this computer knows and the last answer. */
+/** The flag for the project list. GitHub is asked at most every few minutes per project, so a newer version shows here too. */
 export async function projectGitHubFlag(store: ProjectStore): Promise<{ state: GitHubSaveState; message: string }> {
   try {
-    const s = await projectGitHubStatus(store, { askGitHub: false });
+    const s = await projectGitHubStatus(store);
     return { state: s.state, message: s.message };
   } catch (err) {
     log.warn({ err, project: store.projectId }, 'Could not read the project’s GitHub state');

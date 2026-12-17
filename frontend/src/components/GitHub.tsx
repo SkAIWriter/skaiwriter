@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { BookOpen, Cloud, CloudDownload, CloudUpload, ExternalLink, Loader2 } from 'lucide-react';
@@ -70,7 +70,7 @@ export function GitHubDialog({ pid, onClose }: { pid: string; onClose: () => voi
   const s = status.data;
   const pending = account.data?.pending ?? null;
   return (
-    <Dialog title="Save to GitHub" onClose={onClose} wide keepOnOutsideClick>
+    <Dialog title={s?.state === 'newer' ? 'Newer version on GitHub' : 'Save to GitHub'} onClose={onClose} wide keepOnOutsideClick>
       <div className="space-y-4 text-sm">
         <p className="text-muted">
           If you want a backup of this project on GitHub, or want to work on it from another computer, get connected to GitHub here. Nothing is sent until you click Save. Snapshots, audio, picture attempts and PDF builds stay on this computer.
@@ -86,7 +86,9 @@ export function GitHubDialog({ pid, onClose }: { pid: string; onClose: () => voi
           </div>
         )}
 
-        {account.isLoading ? (
+        {s?.state === 'newer' ? (
+          <GetLatest pid={pid} localWork={s.localWork} canGetLatest={s.canGetLatest} reason={s.cannotGetLatestReason} onDone={onClose} />
+        ) : account.isLoading ? (
           <Loader2 size={16} className="animate-spin text-muted" />
         ) : !signedIn ? (
           <SignIn pending={pending} error={account.data?.error ?? null} starting={signIn.isPending} onStart={() => signIn.mutate()} onCancel={() => cancel.mutate()} />
@@ -350,4 +352,84 @@ export function ExampleProjects() {
       <ErrorNote error={open.error} />
     </section>
   );
+}
+
+/** Get the latest from GitHub. When this computer has work of its own, taking GitHub's version keeps that work in a snapshot. */
+function GetLatest({ pid, localWork, canGetLatest, reason, onDone }: { pid: string; localWork: boolean; canGetLatest: boolean; reason: string | null; onDone: () => void }) {
+  const qc = useQueryClient();
+  const get = useMutation({
+    mutationFn: () => api.getLatestFromGitHub(pid, localWork),
+    onSuccess: async (r) => {
+      qc.setQueryData(statusKey(pid), r.status);
+      // Every file may have changed: the draft, the sauce, the chat, the merge.
+      await qc.invalidateQueries();
+      if (!r.snapshot) onDone();
+    },
+  });
+  if (get.data?.snapshot) {
+    return (
+      <div className="space-y-2">
+        <p>Done: this project is now GitHub's latest version.</p>
+        <p className="text-muted">
+          This computer's own work is kept in the snapshot <span className="font-mono text-ink">{get.data.snapshot}</span> (Project › Snapshots).
+        </p>
+        <Button onClick={onDone}>Close</Button>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-3">
+      <p>This project was saved to GitHub from another computer since this one last had it. Get the latest before you go on, so the two don't drift apart.</p>
+      {localWork && (
+        <p className="rounded-md border border-warn/40 bg-warn/10 p-3 text-warn">
+          This computer also has work that isn't on GitHub. Combining the two isn't built yet. Getting the latest makes this project GitHub's version, and keeps this computer's work in a snapshot you can go back to.
+        </p>
+      )}
+      {reason && <p className="text-warn">{reason}</p>}
+      <div className="flex gap-2">
+        <Button variant="primary" disabled={!canGetLatest || get.isPending} onClick={() => get.mutate()}>
+          {get.isPending ? <Loader2 size={15} className="animate-spin" /> : <CloudDownload size={15} />}
+          {localWork ? "Take GitHub's version (keep mine in a snapshot)" : 'Get the latest'}
+        </Button>
+        <Button onClick={onDone}>Not now</Button>
+      </div>
+      <ErrorNote error={get.error} />
+    </div>
+  );
+}
+
+/** Shown where the author adds to the project (chat, uploads) while GitHub has a newer version. */
+export function NewerOnGitHubReminder({ pid, onGetLatest }: { pid: string; onGetLatest: () => void }) {
+  const status = useQuery({ queryKey: statusKey(pid), queryFn: () => api.gitHubStatus(pid), refetchInterval: 60_000 });
+  if (status.data?.state !== 'newer') return null;
+  return (
+    <div className="mb-2 flex items-center gap-2 rounded-md border border-accent/40 bg-accent/10 px-3 py-2 text-xs">
+      <span className="flex-1">There's a newer version of this project on GitHub. You should probably get it before adding anything.</span>
+      <Button size="sm" onClick={onGetLatest}>
+        Get the latest
+      </Button>
+    </div>
+  );
+}
+
+/** On opening a project, ask GitHub at once (not the few-minutes-old answer) and say so when it has a newer version. */
+export function useNewerOnOpen(pid: string, onNewer: () => void): void {
+  const qc = useQueryClient();
+  // The latest callback, so the check runs once per project opened, not on every render.
+  const callback = useRef(onNewer);
+  callback.current = onNewer;
+  useEffect(() => {
+    let live = true;
+    api
+      .gitHubStatus(pid, true)
+      .then((s) => {
+        if (!live) return;
+        qc.setQueryData(statusKey(pid), s);
+        if (s.state === 'newer') callback.current();
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [pid, qc]);
 }

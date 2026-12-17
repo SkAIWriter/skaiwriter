@@ -556,6 +556,17 @@ export interface GitHubProjectStatus {
   /** Whether a save can be made now, and why not. */
   canSave: boolean;
   cannotSaveReason: string | null;
+  /** This computer has work GitHub lacks: changed files, or saves not sent. Getting the latest would then set it aside (in a snapshot). */
+  localWork: boolean;
+  /** Whether the latest can be got from GitHub now, and why not. */
+  canGetLatest: boolean;
+  cannotGetLatestReason: string | null;
+}
+
+export interface GitHubGetLatestResult {
+  status: GitHubProjectStatus;
+  /** The snapshot this computer's own work was kept in, when it had any. */
+  snapshot: string | null;
 }
 
 export interface GitHubSignIn {

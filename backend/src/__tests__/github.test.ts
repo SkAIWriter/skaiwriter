@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -44,7 +44,7 @@ vi.mock('../providers/github', async (importOriginal) => {
   };
 });
 
-const { gitHubCloneUrl, gitHubExamples, openProjectFromRepo, projectGitHubStatus, repoNameFor, saveProjectToGitHub } = await import('../projects/github');
+const { getLatestFromGitHub, gitHubCloneUrl, gitHubExamples, openProjectFromRepo, projectGitHubStatus, repoNameFor, saveProjectToGitHub } = await import('../projects/github');
 
 describe.skipIf(!hasSystemGit)('saving a project to GitHub', () => {
   let cleanup = () => {};
@@ -128,14 +128,48 @@ describe.skipIf(!hasSystemGit)('saving a project to GitHub', () => {
     }
   }, 20_000);
 
-  it('refuses to overwrite a save made on another computer', async () => {
-    const { store } = await project();
+  it('refuses to overwrite a save made on another computer, and gets it when this one has nothing new', async () => {
+    const { store, dir } = await project();
     await saveProjectToGitHub(store, { owner: 'author', repoName: 'elsewhere', isPrivate: true, licence: null });
     await pushFromAnotherComputer('elsewhere');
 
     await expect(saveProjectToGitHub(store, null)).rejects.toThrow(/doesn't have/);
     const status = await projectGitHubStatus(store);
-    expect(status).toMatchObject({ state: 'newer', canSave: false });
+    expect(status).toMatchObject({ state: 'newer', message: 'Newer version on GitHub', canSave: false, canGetLatest: true, localWork: false });
+
+    const got = await getLatestFromGitHub(store, false);
+    expect(got.snapshot).toBeNull();
+    expect(got.status).toMatchObject({ state: 'saved', canSave: true, canGetLatest: false });
+    expect(readFileSync(path.join(dir, 'other.md'), 'utf8')).toBe('From the other computer.\n');
+    expect((await getLatestFromGitHub(store, false)).snapshot).toBeNull();
+  });
+
+  it('when both computers changed, gets the latest only on request, keeping this computer\'s work in a snapshot', async () => {
+    const { store, dir } = await project();
+    await saveProjectToGitHub(store, { owner: 'author', repoName: 'both', isPrivate: true, licence: null });
+    await pushFromAnotherComputer('both');
+    const mine = await store.recordAuthorInput('chat', 'note', 'Written here, not yet saved.');
+
+    expect(await projectGitHubStatus(store, { askGitHub: true, fresh: true })).toMatchObject({ state: 'newer', localWork: true, canGetLatest: true });
+    await expect(getLatestFromGitHub(store, false)).rejects.toThrow(/Combining the two isn't built yet/);
+    expect(await store.exists(mine)).toBe(true);
+
+    const got = await getLatestFromGitHub(store, true);
+    expect(got.snapshot).toMatch(/before-get-latest/);
+    expect(await store.exists(`snapshots/${got.snapshot}/${mine}`)).toBe(true);
+    expect(await store.exists(mine)).toBe(false);
+    expect(readFileSync(path.join(dir, 'other.md'), 'utf8')).toBe('From the other computer.\n');
+    expect(got.status).toMatchObject({ state: 'saved', localWork: false });
+    expect(await store.listSnapshots()).toEqual([got.snapshot]);
+  });
+
+  it('sees a newer version of a public project without a sign-in', async () => {
+    const { store } = await project();
+    await saveProjectToGitHub(store, { owner: 'author', repoName: 'public-newer', isPrivate: false, licence: null });
+    await pushFromAnotherComputer('public-newer');
+    signedIn = false;
+    expect(await projectGitHubStatus(store, { askGitHub: true, fresh: true })).toMatchObject({ state: 'newer', canSave: false, canGetLatest: true });
+    expect((await getLatestFromGitHub(store, false)).status.state).toBe('saved');
   });
 
   it('waits for running work, and needs a sign-in and a place for the first save', async () => {

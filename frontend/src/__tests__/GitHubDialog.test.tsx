@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { GitHubAccountState, GitHubProjectStatus } from '@skai/shared';
 import { MemoryRouter } from 'react-router';
-import { ExampleProjects, GitHubDialog, GitHubFlag } from '../components/GitHub';
+import { ExampleProjects, GitHubDialog, GitHubFlag, NewerOnGitHubReminder } from '../components/GitHub';
 
 const LOCAL: GitHubProjectStatus = {
   state: 'local-only',
@@ -14,13 +14,18 @@ const LOCAL: GitHubProjectStatus = {
   suggestedRepoName: 'bowl-tortoise',
   canSave: true,
   cannotSaveReason: null,
+  localWork: false,
+  canGetLatest: false,
+  cannotGetLatestReason: null,
 };
+const NEWER: GitHubProjectStatus = { ...LOCAL, state: 'newer', message: 'Newer version on GitHub', repoUrl: 'https://github.com/Studio/bowl-tortoise', canSave: false, cannotSaveReason: 'Get the latest first.', canGetLatest: true };
 const SAVED: GitHubProjectStatus = { ...LOCAL, state: 'saved', message: 'Saved to GitHub', repoUrl: 'https://github.com/Studio/bowl-tortoise', savedAt: new Date().toISOString() };
 
 let account: GitHubAccountState;
 let status: GitHubProjectStatus;
 const saves: unknown[] = [];
 const opened: string[] = [];
+const gotLatest: boolean[] = [];
 
 vi.mock('../api/client', () => ({
   api: {
@@ -41,6 +46,11 @@ vi.mock('../api/client', () => ({
       opened.push(url);
       return Promise.resolve({ path: 'Circle Pond', pid: 'cp' });
     },
+    getLatestFromGitHub: (_pid: string, setAsideLocal: boolean) => {
+      gotLatest.push(setAsideLocal);
+      status = SAVED;
+      return Promise.resolve({ status: SAVED, snapshot: setAsideLocal ? '2026-12-17T10-00-00-000Z-before-get-latest' : null });
+    },
     gitHubOwners: () =>
       Promise.resolve([
         { login: 'author', kind: 'user' },
@@ -58,6 +68,7 @@ beforeEach(() => {
   account = { signedIn: false, login: null, pending: null, error: null };
   status = LOCAL;
   saves.length = 0;
+  gotLatest.length = 0;
 });
 afterEach(() => cleanup());
 
@@ -116,6 +127,35 @@ describe('saving to GitHub (spec §13)', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Open/ }));
     await waitFor(() => expect(opened).toEqual(['https://github.com/SkAIWriter/circle-pond']));
     expect(screen.queryByText('Bowl Tortoise')).toBeNull();
+  });
+
+  it('offers the latest when GitHub has a newer version, and closes once it is in', async () => {
+    account = { signedIn: true, login: 'author', pending: null, error: null };
+    status = NEWER;
+    let closed = false;
+    show(<GitHubDialog pid="p" onClose={() => (closed = true)} />);
+    expect(await screen.findByRole('dialog', { name: 'Newer version on GitHub' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Get the latest' }));
+    await waitFor(() => expect(closed).toBe(true));
+    expect(gotLatest).toEqual([false]);
+  });
+
+  it('says this computer’s own work goes to a snapshot, and names it', async () => {
+    account = { signedIn: true, login: 'author', pending: null, error: null };
+    status = { ...NEWER, localWork: true };
+    show(<GitHubDialog pid="p" onClose={() => undefined} />);
+    expect(await screen.findByText(/Combining the two isn't built yet/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Take GitHub's version/ }));
+    expect(await screen.findByText('2026-12-17T10-00-00-000Z-before-get-latest')).toBeTruthy();
+    expect(gotLatest).toEqual([true]);
+  });
+
+  it('reminds the author to get the latest before adding to the project', async () => {
+    status = NEWER;
+    let asked = false;
+    show(<NewerOnGitHubReminder pid="p" onGetLatest={() => (asked = true)} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Get the latest' }));
+    expect(asked).toBe(true);
   });
 
   it('puts the backend’s words in the top bar', async () => {

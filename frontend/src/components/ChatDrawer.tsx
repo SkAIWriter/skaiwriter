@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { NewerOnGitHubReminder } from './GitHub';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Markdown from 'react-markdown';
 import { Loader2, PanelRightClose, Paperclip, Send } from 'lucide-react';
@@ -15,7 +16,7 @@ export interface ChatPrefill {
   seq: number;
 }
 
-export function ChatDrawer({ pid, prefill, onOpenMerge, onHide }: { pid: string; prefill?: ChatPrefill | null; onOpenMerge: () => void; onHide: () => void }) {
+export function ChatDrawer({ pid, prefill, onOpenMerge, onHide, onGetLatest }: { pid: string; prefill?: ChatPrefill | null; onOpenMerge: () => void; onHide: () => void; onGetLatest: () => void }) {
   const qc = useQueryClient();
   const chat = useQuery({ queryKey: ['chat', pid], queryFn: () => api.chat(pid) });
   const [text, setText] = useState('');
@@ -115,6 +116,7 @@ export function ChatDrawer({ pid, prefill, onOpenMerge, onHide }: { pid: string;
       </div>
 
       <div className="border-t border-line p-3">
+        <NewerOnGitHubReminder pid={pid} onGetLatest={onGetLatest} />
         <textarea
           ref={input}
           value={text}

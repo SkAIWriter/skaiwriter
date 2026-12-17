@@ -1,10 +1,11 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { encodeProjectId, SHARE_LICENCES, type GitHubAccountState, type GitHubExample, type GitHubOwnerOption, type GitHubProjectStatus, type GitHubRepoOption, type GitHubSaveResult, type ShareLicenceId } from '@skai/shared';
+import { encodeProjectId, SHARE_LICENCES, type GitHubAccountState, type GitHubExample, type GitHubGetLatestResult, type GitHubOwnerOption, type GitHubProjectStatus, type GitHubRepoOption, type GitHubSaveResult, type ShareLicenceId } from '@skai/shared';
 import type { Workspace } from '../projects/workspace';
 import {
   cancelGitHubSignIn,
   gitHubAccountState,
+  getLatestFromGitHub,
   gitHubExamples,
   gitHubOwnerOptions,
   gitHubRepoOptions,
@@ -29,6 +30,8 @@ const SaveBody = z.object({
     .default(null),
 });
 
+const StatusQuery = z.object({ fresh: z.string().optional() });
+const GetLatestBody = z.object({ setAsideLocal: z.boolean().default(false) });
 const OpenBody = z.object({ url: z.string().min(1), parent: z.string().default('') });
 
 /** Saving projects to GitHub (spec §13): one sign-in per install, then a save per click. */
@@ -55,6 +58,11 @@ export function registerGitHubRoutes(app: FastifyInstance, workspace: Workspace)
     return { path, pid: encodeProjectId(path) };
   });
 
-  app.get<P>('/api/projects/:pid/github', async (req): Promise<GitHubProjectStatus> => projectGitHubStatus(await store(req.params.pid)));
+  app.get<P>('/api/projects/:pid/github', async (req): Promise<GitHubProjectStatus> =>
+    projectGitHubStatus(await store(req.params.pid), { askGitHub: true, fresh: StatusQuery.parse(req.query).fresh === '1' }),
+  );
+  app.post<P>('/api/projects/:pid/github/get-latest', async (req): Promise<GitHubGetLatestResult> =>
+    getLatestFromGitHub(await store(req.params.pid), GetLatestBody.parse(req.body ?? {}).setAsideLocal),
+  );
   app.post<P>('/api/projects/:pid/github/save', async (req): Promise<GitHubSaveResult> => saveProjectToGitHub(await store(req.params.pid), SaveBody.parse(req.body ?? {}).first));
 }

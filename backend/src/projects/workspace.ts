@@ -38,18 +38,16 @@ export class Workspace {
   }
 
   async tree(path = ''): Promise<WorkspaceNode[]> {
-    const nodes: WorkspaceNode[] = [];
-    for (const entry of await this.storage.list(path)) {
-      // Hidden folders are the app's own (a project being opened from GitHub) or the system's.
-      if (entry.kind !== 'dir' || entry.name.startsWith('.')) continue;
-      const child = joinPath(path, entry.name);
-      if (await this.isProject(child)) {
-        nodes.push({ kind: 'project', name: entry.name, path: child, children: [], summary: await this.summarize(child) });
-      } else {
-        nodes.push({ kind: 'folder', name: entry.name, path: child, children: await this.tree(child) });
-      }
-    }
-    return nodes;
+    // Hidden folders are the app's own (a project being opened from GitHub) or the system's.
+    const dirs = (await this.storage.list(path)).filter((e) => e.kind === 'dir' && !e.name.startsWith('.'));
+    // At once, not in turn: a summary may ask GitHub whether there is a newer version.
+    return Promise.all(
+      dirs.map(async (entry): Promise<WorkspaceNode> => {
+        const child = joinPath(path, entry.name);
+        if (await this.isProject(child)) return { kind: 'project', name: entry.name, path: child, children: [], summary: await this.summarize(child) };
+        return { kind: 'folder', name: entry.name, path: child, children: await this.tree(child) };
+      }),
+    );
   }
 
   private async assertInsideFolder(parent: string): Promise<void> {
@@ -103,9 +101,11 @@ export class Workspace {
   /** Every project's id, in every folder. */
   async projectIds(path = ''): Promise<string[]> {
     const ids: string[] = [];
-    for (const node of await this.tree(path)) {
-      if (node.kind === 'project') ids.push(node.path);
-      else ids.push(...(await this.projectIds(node.path)));
+    for (const entry of await this.storage.list(path)) {
+      if (entry.kind !== 'dir' || entry.name.startsWith('.')) continue;
+      const child = joinPath(path, entry.name);
+      if (await this.isProject(child)) ids.push(child);
+      else ids.push(...(await this.projectIds(child)));
     }
     return ids;
   }

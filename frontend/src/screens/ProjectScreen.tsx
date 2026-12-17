@@ -15,7 +15,7 @@ import { ProjectSettings } from '../components/ProjectSettings';
 import { OutputMenu, ProjectMenu } from '../components/ProjectActions';
 import { AgentsPanel } from '../components/AgentsPanel';
 import { JobsMenu } from '../components/Jobs';
-import { GitHubDialog, GitHubFlag } from '../components/GitHub';
+import { GitHubDialog, GitHubFlag, useNewerOnOpen } from '../components/GitHub';
 import { useUnsavedPaths } from '../lib/drafts';
 import { useRefreshOnChange } from '../lib/followChanges';
 import { ViewpointDialog } from '../components/ViewpointDialog';
@@ -46,6 +46,7 @@ export function ProjectScreen() {
   const [view, setView] = useState<string>(MERGE_VIEW);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [gitHubOpen, setGitHubOpen] = useState(false);
+  useNewerOnOpen(pid, () => setGitHubOpen(true));
   const [viewpointOpen, setViewpointOpen] = useState(false);
   const client = useMemo(() => mergeClient(pid), [pid]);
 
@@ -159,7 +160,7 @@ export function ProjectScreen() {
         </main>
         {chatOpen ? (
           <div className="w-[380px] shrink-0">
-            <ChatDrawer pid={pid} prefill={chatPrefill} onOpenMerge={() => setView(MERGE_VIEW)} onHide={() => setChatOpen(false)} />
+            <ChatDrawer pid={pid} prefill={chatPrefill} onOpenMerge={() => setView(MERGE_VIEW)} onHide={() => setChatOpen(false)} onGetLatest={() => setGitHubOpen(true)} />
           </div>
         ) : (
           <button

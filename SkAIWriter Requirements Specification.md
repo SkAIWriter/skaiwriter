@@ -540,7 +540,8 @@ The author can review one file by ear, talking back as they listen. This is for 
 - **A licence for a public project.** The first save of a public project offers a licence (CC BY-NC-ND 4.0 or CC BY 4.0, or none: all rights reserved), written once as LICENSE.
 - **Open from GitHub.** The Projects screen opens a saved project as a new one, with its history: a GitHub address, or one of the signed-in user's repositories. Public ones need no sign-in. Only GitHub addresses are accepted, and only SkAIWriter projects; a project of the same name gets a number.
 - **Examples.** The Projects screen offers the public examples, Circle Pond and Bowl Tortoise, to open with one click; one already opened here links to it.
-- **Not yet:** getting the latest save into a project that changed on both computers (PLAN, "GitHub for projects").
+- **Get the latest.** When GitHub has a newer version (saved from another computer), the project list labels the project; opening the project asks GitHub at once and offers to get it; and the chat, where the author adds to the project, reminds them to get it first. Saving is refused until they do. When this computer has no work of its own since, the project becomes GitHub's version. A public project is checked without a sign-in.
+- **Not yet: combining.** When both computers changed the project, the only choice for now is to take GitHub's version, with this computer's work kept in a snapshot first (PLAN, "Get latest from GitHub", has the rules for combining).
 
 ## 11. Tracing and cost
 

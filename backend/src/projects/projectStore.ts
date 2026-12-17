@@ -79,6 +79,11 @@ export class ProjectStore {
     return this.storage.localPath(this.projectId);
   }
 
+  /** Make sure the four project folders exist (git keeps no empty folders, so one can come back missing). */
+  async ensureFolders(): Promise<void> {
+    for (const folder of PROJECT_FOLDERS) await this.storage.makeDir(this.p(folder));
+  }
+
   /** Rewrite one of the files a GitHub save keeps at the project's root (README.md, .gitignore). */
   writeShareFile(name: ShareFile, content: string): Promise<void> {
     return this.storage.write(this.p(name), content);

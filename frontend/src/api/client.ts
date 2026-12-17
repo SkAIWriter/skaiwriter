@@ -45,6 +45,7 @@ import type {
   GitHubProjectStatus,
   GitHubSaveResult,
   GitHubExample,
+  GitHubGetLatestResult,
   GitHubFirstSave,
   GitHubRepoOption,
 } from '@skai/shared';
@@ -182,7 +183,8 @@ export const api = {
   gitHubCancelSignIn: () => request<GitHubAccountState>('POST', '/api/github/sign-in/cancel'),
   gitHubSignOut: () => request<GitHubAccountState>('POST', '/api/github/sign-out'),
   gitHubOwners: () => request<GitHubOwnerOption[]>('GET', '/api/github/owners'),
-  gitHubStatus: (pid: string) => request<GitHubProjectStatus>('GET', `${p(pid)}/github`),
+  gitHubStatus: (pid: string, fresh = false) => request<GitHubProjectStatus>('GET', `${p(pid)}/github${fresh ? '?fresh=1' : ''}`),
+  getLatestFromGitHub: (pid: string, setAsideLocal: boolean) => request<GitHubGetLatestResult>('POST', `${p(pid)}/github/get-latest`, { setAsideLocal }),
   saveToGitHub: (pid: string, first: GitHubFirstSave | null) => request<GitHubSaveResult>('POST', `${p(pid)}/github/save`, { first }),
   gitHubRepos: () => request<GitHubRepoOption[]>('GET', '/api/github/repos'),
   gitHubExamples: () => request<GitHubExample[]>('GET', '/api/github/examples'),
