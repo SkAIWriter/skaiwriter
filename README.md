@@ -31,6 +31,24 @@ On the Projects screen, under **Examples**, click **Open**. Looking around needs
 
 > **Status:** macOS + Anthropic tested. Other models used for secondary roles. All other combinations at your own risk.
 
+## Get started in three steps
+
+You need [Node.js](https://nodejs.org) 24 or newer on a Mac. The first time you use `git`, macOS offers to install its developer tools: say yes.
+
+1. **Clone the repo.** In Terminal:
+   ```sh
+   git clone https://github.com/SkAIWriter/skaiwriter.git
+   cd skaiwriter
+   ```
+2. **Start it:**
+   ```sh
+   npm start
+   ```
+   The first time, this installs what it needs, which takes a few minutes.
+3. **Open a browser** at http://127.0.0.1:5190.
+
+To look around, open an example under **Examples**. To write, add your Anthropic key on the **Config** screen (top right). To start it again later, run `npm start` in the same folder.
+
 ## What you need
 
 - **macOS**, with Node.js 24 or newer (`nvm install 24`, or from nodejs.org).
@@ -49,9 +67,9 @@ On the Projects screen, under **Examples**, click **Open**. Looking around needs
 
 ## Try it with no keys and no cost
 
+After step 1 above:
+
 ```sh
-git clone https://github.com/SkAIWriter/skaiwriter.git
-cd skaiwriter
 npm install
 npm run dev:fake
 ```
@@ -61,7 +79,7 @@ Open http://127.0.0.1:5190. Every model answer comes from a canned local server,
 ## Run it for real
 
 ```sh
-npm run dev
+npm start
 ```
 
 Open http://127.0.0.1:5190 and enter your keys on the **Config** screen (top right). They're saved in `.env` in the repo folder, which git ignores. You can also copy `.env.example` to `.env` and fill it in.
