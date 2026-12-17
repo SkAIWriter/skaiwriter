@@ -50,6 +50,9 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
   return (
     <Dialog title="How SkAIWriter works" onClose={onClose} wide>
       <div className="space-y-4 text-sm">
+        <p className="rounded-md bg-sunken px-3 py-2">
+          SkAIWriter is an open-source project that does not profit from any activity: it has no fees, ads or commissions. What you pay for AI goes straight to the provider whose key you use.
+        </p>
         <ol className="space-y-3">
           {STEPS.map((s, i) => (
             <li key={s.title} className="flex gap-3">
