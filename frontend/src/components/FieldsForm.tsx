@@ -2,13 +2,18 @@ import { REQUIRED_FIELD_KEYS, REQUIRED_FIELD_LABELS, type ProjectFields } from '
 import { TextField } from './ui';
 
 const PLACEHOLDERS: Record<string, string> = {
-  targetFormat: 'novella, screenplay, press release, epic poem…',
+  targetFormat: 'ex: novel, short essay, executive report, children’s book, etc.',
   workingTitle: 'May be left blank',
   audienceEducation: 'e.g. high school, general adult, specialist',
   audienceMaturity: 'e.g. children, young adult, adult',
   targetLength: 'e.g. 30,000 words, one page',
   genreAndSubject: 'e.g. near-future domestic drama',
   sophistication: 'e.g. plain, literary, technical',
+};
+
+/** What the form asks, where it says more than the field's name (which the agents and lists use). */
+const FORM_LABELS: Partial<Record<string, string>> = {
+  targetFormat: 'Describe the target format for your work',
 };
 
 /** The required project fields, target format first (spec §3). */
@@ -35,7 +40,7 @@ export function FieldsForm({
         <TextField
           key={key}
           autoFocus={key === focus}
-          label={REQUIRED_FIELD_LABELS[key]}
+          label={FORM_LABELS[key] ?? REQUIRED_FIELD_LABELS[key]}
           hint={hint(key)}
           hintTone="warn"
           value={fields[key] ?? ''}
