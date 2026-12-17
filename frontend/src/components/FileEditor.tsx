@@ -189,7 +189,7 @@ function TextFileEditor({ pid, path, onOpenMerge }: { pid: string; path: string;
           {DRAFT_FILE.test(path) && <ListenEdit pid={pid} path={path} onOpenMerge={onOpenMerge} />}
           {DRAFT_FILE.test(path) && mode === 'intent' && (
             <Button size="sm" title="Make a picture and place it after the paragraph the cursor is in" onClick={() => setPicture({})}>
-              <ImageIcon size={14} /> Picture
+              <ImageIcon size={14} /> Add picture
             </Button>
           )}
           {mode !== 'read-only' && dirty && (
