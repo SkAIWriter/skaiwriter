@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { requireModelKey } from '../agents/modelKey';
 import { z } from 'zod';
 import {
   coverGeometry,
@@ -214,6 +215,7 @@ export async function coverFile(store: ProjectStore, n: number, kind: 'png' | 'p
  * that failed after painting), then the words laid out and reviewed.
  */
 export async function startCover(store: ProjectStore, req: CoverRunRequest): Promise<CoverStudio> {
+  requireModelKey();
   const size = CoverSizeSchema.parse(req.size);
   const words = CoverWordsSchema.parse(req.words);
   const problem = coverSizeProblem(size);

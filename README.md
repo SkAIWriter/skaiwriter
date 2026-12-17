@@ -43,7 +43,7 @@ It takes a few minutes the first time. Nothing needs installing first, and it ne
 
 Next time, double-click **SkAIWriter** on your Desktop. Pasting the line again updates SkAIWriter and keeps your keys and projects.
 
-To look around, open an example under **Examples**. To write, add your Anthropic key on the **Config** screen (top right).
+To look around, open an example under **Examples**. The first time you ask it to write, it asks for a key from any one AI provider: Anthropic, OpenAI, Google or xAI.
 
 Everything goes in a `SkAIWriter` folder in your home folder: the app, its own copy of Node.js, and your projects. [install.sh](install.sh) is short, if you'd like to read what it does first.
 
@@ -52,7 +52,7 @@ Everything goes in a `SkAIWriter` folder in your home folder: the app, its own c
 ## What you need
 
 - **macOS**, with Node.js 24 or newer (`nvm install 24`, or from nodejs.org).
-- **An Anthropic API key** (console.anthropic.com). That's enough to run everything; agents set to another provider fall back to Anthropic when that provider has no key.
+- **A key for any one AI model provider**: Anthropic (console.anthropic.com), OpenAI, Google Gemini or xAI. One is enough to run everything; an agent set to a provider with no key uses the one you have. Claude is recommended: the writing agents were tuned on it.
 - **Optional keys**, each adding something:
 
 | Key | What it adds |

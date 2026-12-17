@@ -94,6 +94,13 @@ export class LlmTruncatedError extends LlmStoppedError {
 export class LlmConnectionError extends Error {}
 export class ProviderNotConfiguredError extends Error {}
 
+/** No provider has a key at all. The page answers it with a dialog to add one, then retries. */
+export class NoModelKeyError extends ProviderNotConfiguredError {
+  constructor() {
+    super('This step needs an AI model. Add a key for any one model provider (Anthropic, OpenAI, Google Gemini or xAI) on the Config screen.');
+  }
+}
+
 /** The HTTP status an SDK put on an error, or on any error it wraps; null when there is none. */
 export function httpStatusOf(err: unknown): number | null {
   for (let e: unknown = err; e && typeof e === 'object'; e = 'cause' in e ? e.cause : null) {

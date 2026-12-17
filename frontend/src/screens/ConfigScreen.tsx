@@ -1,30 +1,10 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { ConfigKey, ConfigUpdate, ProviderId } from '@skai/shared';
+import type { ConfigKey, ConfigUpdate } from '@skai/shared';
+import { PROVIDERS } from '../lib/providers';
 import { api } from '../api/client';
 import { TopBar } from '../components/TopBar';
 import { Badge, Button, ErrorNote, TextField } from '../components/ui';
-
-interface ProviderForm {
-  id: ProviderId;
-  keyVar: ConfigKey;
-  modelVar: ConfigKey;
-  baseUrlVar?: ConfigKey;
-  modelHint: string;
-}
-
-const PROVIDERS: ProviderForm[] = [
-  { id: 'anthropic', keyVar: 'ANTHROPIC_API_KEY', modelVar: 'ANTHROPIC_DEFAULT_MODEL', modelHint: 'e.g. claude-opus-5-5' },
-  {
-    id: 'openai',
-    keyVar: 'OPENAI_API_KEY',
-    modelVar: 'OPENAI_DEFAULT_MODEL',
-    baseUrlVar: 'OPENAI_BASE_URL',
-    modelHint: 'The model name your host expects',
-  },
-  { id: 'gemini', keyVar: 'GEMINI_API_KEY', modelVar: 'GEMINI_DEFAULT_MODEL', modelHint: 'The Gemini model name' },
-  { id: 'xai', keyVar: 'XAI_API_KEY', modelVar: 'XAI_DEFAULT_MODEL', baseUrlVar: 'XAI_BASE_URL', modelHint: 'The Grok model name' },
-];
 
 export function ConfigScreen() {
   const qc = useQueryClient();

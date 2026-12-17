@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { requireModelKey } from '../agents/modelKey';
 import {
   FIX_LEVELS,
   versionName,
@@ -41,6 +42,7 @@ export async function performMergeAction(store: ProjectStore, req: MergeActionRe
     const from = mergeStateOf(cs, store.projectId);
     // The table decides; this throws for a move it doesn't have (e.g. resuming a merge that isn't paused).
     move(from, req.action, !!cs && waitingIntents(cs).length > 0);
+    if (req.action !== 'pause' && req.action !== 'abandon') requireModelKey();
     switch (req.action) {
       case 'start':
         return start(store, req);

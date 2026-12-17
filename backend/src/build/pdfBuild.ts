@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { requireModelKey } from '../agents/modelKey';
 import { missingRequiredFields, type CostEstimate, type PdfBuild, type PdfBuildsState, type PdfProfile, type PdfRound } from '@skai/shared';
 import { BudgetExceededError, runAgent } from '../agents/runner';
 import { loadAgent } from '../agents/definitions';
@@ -216,6 +217,7 @@ function profileBlock(profile: PdfProfile, notes: PdfBuild['authorNotes']): stri
  * also adds the note to the profile, so later builds follow it.
  */
 export async function startPdfBuild(store: ProjectStore, slug: string, opts: { note?: string; remember?: boolean } = {}): Promise<PdfBuild> {
+  requireModelKey();
   const blocked = await blockedReason(store);
   if (blocked) throw new PdfBuildError(blocked);
   const profile = await readProfile(store, slug);

@@ -19,7 +19,8 @@ import { ImageRefusedError } from '../providers/image';
 import { PronunciationFileError } from '../projects/pronunciation';
 import { AgentOutputError, BudgetExceededError } from '../agents/runner';
 import { AgentDefinitionError } from '../agents/definitions';
-import { LlmRefusalError, LlmTruncatedError, ProviderNotConfiguredError } from '../providers/llm/types';
+import { LlmRefusalError, LlmTruncatedError, NoModelKeyError, ProviderNotConfiguredError } from '../providers/llm/types';
+import { MODEL_KEY_NEEDED } from '@skai/shared';
 import { GitHubNotSignedInError, GitHubSaveError } from '../projects/github';
 import { GitHubError } from '../providers/github';
 import { GitRemoteError } from '../providers/git';
@@ -63,6 +64,6 @@ export function registerErrorHandler(app: FastifyInstance): void {
     if (status >= 500) log.error({ err }, 'Request failed');
     const message =
       err instanceof ZodError ? err.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ') : err.message;
-    void reply.status(status).send({ error: message });
+    void reply.status(status).send({ error: message, ...(err instanceof NoModelKeyError ? { code: MODEL_KEY_NEEDED } : {}) });
   });
 }

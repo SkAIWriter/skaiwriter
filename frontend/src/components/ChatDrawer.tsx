@@ -3,8 +3,8 @@ import { NewerOnGitHubReminder } from './GitHub';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Markdown from 'react-markdown';
 import { Loader2, PanelRightClose, Paperclip, Send } from 'lucide-react';
-import { wordCount, type ChatMessage } from '@skai/shared';
-import { api } from '../api/client';
+import { MODEL_KEY_NEEDED, wordCount, type ChatMessage } from '@skai/shared';
+import { ApiError, api } from '../api/client';
 import { ConsultationNote, SearchNote } from './Consultation';
 import { Badge, Button, Dialog, ErrorNote } from './ui';
 
@@ -42,6 +42,10 @@ export function ChatDrawer({ pid, prefill, onOpenMerge, onHide, onGetLatest }: {
       // The Producer can change agent settings and create or coach agents, and change PDF profiles.
       await qc.invalidateQueries({ queryKey: ['agents', pid] });
       await qc.invalidateQueries({ queryKey: ['pdf-builds', pid] });
+    },
+    // No model key, and the author chose "Go back": nothing was recorded, so the words go back in the box.
+    onError: (err, message) => {
+      if (err instanceof ApiError && err.code === MODEL_KEY_NEEDED) setText((t) => t || message);
     },
     onSuccess: (turn) => {
       // Asking the Producer to merge opens "Merge your changes", where the author starts it.

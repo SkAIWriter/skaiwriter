@@ -1,4 +1,5 @@
 import { ttsProvider } from '../providers/tts';
+import { requireModelKey } from '../agents/modelKey';
 import { webSearchProviders } from '../providers/search';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -44,8 +45,10 @@ export function registerWorkspaceRoutes(app: FastifyInstance, workspace: Workspa
 
   app.post('/api/workspace/projects', async (req) => {
     const body = ProjectBody.parse(req.body);
-    const path = await workspace.createProject(body.parent, body.fields);
     const format = body.fields.targetFormat?.trim();
+    // Researching the format needs a model: ask for a key before the project exists, not after.
+    if (format) requireModelKey();
+    const path = await workspace.createProject(body.parent, body.fields);
     if (format) {
       const store = workspace.project(path);
       const [fieldsRef] = await store.listFiles('author/fields');

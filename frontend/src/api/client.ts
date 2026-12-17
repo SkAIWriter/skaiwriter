@@ -1,3 +1,4 @@
+import { MODEL_KEY_NEEDED } from '@skai/shared';
 import type {
   EbookInfo,
   NewCandidate,
@@ -55,9 +56,17 @@ export class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    /** The server's name for the error, when it has one (MODEL_KEY_NEEDED). */
+    readonly code: string | null = null,
   ) {
     super(message);
   }
+}
+
+/** Set by ModelKeyDialog: asks for a key; true once one is saved (the step is repeated), false on "Go back". */
+let askForModelKey: (() => Promise<boolean>) | null = null;
+export function onModelKeyNeeded(ask: (() => Promise<boolean>) | null): void {
+  askForModelKey = ask;
 }
 
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
@@ -80,7 +89,10 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
       typeof data === 'object' && data !== null && 'error' in data && typeof data.error === 'string'
         ? data.error
         : `${res.status} ${res.statusText}`;
-    throw new ApiError(message, res.status);
+    const code = typeof data === 'object' && data !== null && 'code' in data && typeof data.code === 'string' ? data.code : null;
+    // A step that needs a model, with no key: ask for one, then repeat the step (the server recorded nothing yet).
+    if (code === MODEL_KEY_NEEDED && askForModelKey && (await askForModelKey())) return request<T>(method, url, body);
+    throw new ApiError(message, res.status, code);
   }
   return data as T;
 }

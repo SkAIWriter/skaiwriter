@@ -3,9 +3,19 @@ import { env } from '../../env';
 import { AnthropicProvider } from './anthropic';
 import { GeminiProvider } from './gemini';
 import { OpenAiCompatibleProvider } from './openaiCompatible';
-import { ProviderNotConfiguredError, type LlmProvider } from './types';
+import { NoModelKeyError, ProviderNotConfiguredError, type LlmProvider } from './types';
 
-const DEFAULT_ANTHROPIC_MODEL = 'claude-opus-5-5';
+/**
+ * Each provider's model when an agent names none. With a key for any one provider the whole app
+ * runs: an agent whose provider has no key uses another provider's default. Keep these current
+ * as providers release models; each must be priced in config/prices.json (the registry test checks).
+ */
+export const DEFAULT_MODELS: Record<ProviderId, string> = {
+  anthropic: 'claude-opus-5-5',
+  openai: 'gpt-6.2-sol',
+  gemini: 'gemini-4-hydrogen',
+  xai: 'grok-4.7',
+};
 const DEFAULT_XAI_BASE_URL = 'https://api.x.ai/v1';
 
 interface ProviderConfig {
@@ -18,15 +28,15 @@ function configFor(id: ProviderId): ProviderConfig {
   const e = env();
   switch (id) {
     case 'anthropic':
-      return { apiKey: e.ANTHROPIC_API_KEY, defaultModel: e.ANTHROPIC_DEFAULT_MODEL ?? DEFAULT_ANTHROPIC_MODEL };
+      return { apiKey: e.ANTHROPIC_API_KEY, defaultModel: e.ANTHROPIC_DEFAULT_MODEL ?? DEFAULT_MODELS.anthropic };
     case 'openai':
-      return { apiKey: e.OPENAI_API_KEY, defaultModel: e.OPENAI_DEFAULT_MODEL ?? '', baseUrl: e.OPENAI_BASE_URL };
+      return { apiKey: e.OPENAI_API_KEY, defaultModel: e.OPENAI_DEFAULT_MODEL ?? (e.OPENAI_BASE_URL ? '' : DEFAULT_MODELS.openai), baseUrl: e.OPENAI_BASE_URL };
     case 'gemini':
-      return { apiKey: e.GEMINI_API_KEY, defaultModel: e.GEMINI_DEFAULT_MODEL ?? '' };
+      return { apiKey: e.GEMINI_API_KEY, defaultModel: e.GEMINI_DEFAULT_MODEL ?? DEFAULT_MODELS.gemini };
     case 'xai':
       return {
         apiKey: e.XAI_API_KEY,
-        defaultModel: e.XAI_DEFAULT_MODEL ?? '',
+        defaultModel: e.XAI_DEFAULT_MODEL ?? DEFAULT_MODELS.xai,
         baseUrl: e.XAI_BASE_URL ?? DEFAULT_XAI_BASE_URL,
       };
   }
@@ -76,9 +86,7 @@ export function resolveModel(providerId: ProviderId, model: string): ResolvedMod
       return { provider: getProvider(id), model: c.defaultModel, substitutedFrom: `${providerId}/${wantedModel || '(default)'}` };
     }
   }
-  throw new ProviderNotConfiguredError(
-    'No model provider is configured. Add an API key and default model on the Config screen.',
-  );
+  throw new NoModelKeyError();
 }
 
 function getProvider(id: ProviderId): LlmProvider {

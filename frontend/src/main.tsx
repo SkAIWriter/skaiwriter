@@ -7,6 +7,7 @@ import { ConfigScreen } from './screens/ConfigScreen';
 import { ChooserScreen } from './screens/ChooserScreen';
 import { ProjectScreen } from './screens/ProjectScreen';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { ModelKeyDialog } from './components/ModelKeyDialog';
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: false, retry: false } },
@@ -26,6 +27,7 @@ createRoot(root).render(
           <Route path="/projects" element={<Navigate to="/" replace />} />
           <Route path="/p/:pid" element={<ProjectScreen />} />
         </Routes>
+        <ModelKeyDialog />
         </ErrorBoundary>
       </BrowserRouter>
     </QueryClientProvider>

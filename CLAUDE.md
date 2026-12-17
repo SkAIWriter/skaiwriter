@@ -59,6 +59,7 @@ A version holds `draft/`, its matching `sauce/` (the story's facts), `changeset.
 - `partner` (the Maverick) and `search` options let an agent ask for ideas or web results once, then answer again.
 
 **Model calls.**
+- One key for any provider runs everything: `DEFAULT_MODELS` (registry) names each provider's model, and must be priced. A step that needs a model calls `requireModelKey()` before it records anything or starts a job; the `NoModelKeyError` reaches the page as `MODEL_KEY_NEEDED`, where `ModelKeyDialog` asks for a key and the client repeats the request.
 - `maxTokens` is the answer budget; every request adds `THINKING_ROOM` for thinking, capped at the provider's limit. **Never ask a model to fit a budget; split the job.** Long single calls are the fragile part.
 - **Prompt caching is a prefix match.** `LlmRequest.system` is segments, most shared first: `CONVENTIONS`, shared material (`context`), then role and coaching; the task goes last, in the brief. **Never put anything per-call in `context`.** `mergeMaterial` builds a merge's material once, byte for byte.
 - **Never send Claude a structured-output schema** (`output_config.format`): a different schema invalidates the cache, and every step has its own. The schema goes in the brief; `runAgent` extracts and validates.

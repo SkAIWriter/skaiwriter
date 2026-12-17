@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { requireModelKey } from '../agents/modelKey';
 import { AGENT_SETTING_KEYS, ChatMessageSchema, PROVIDER_IDS, type ChangeSet, type ChatTurn, isNewFieldKey, missingRequiredFields, REQUIRED_FIELD_KEYS, type ChatMessage, type Intent, type PastedText, type ProjectMeta, wordCount } from '@skai/shared';
 import { runAgent } from '../agents/runner';
 import type { ProjectStore } from '../projects/projectStore';
@@ -175,6 +176,7 @@ function renderMeta(meta: ProjectMeta): string {
 }
 
 export async function sendChat(store: ProjectStore, text: string): Promise<ChatTurn> {
+  requireModelKey();
   const authorRef = await store.recordAuthorInput('chat', text.slice(0, 40), `${text}\n`);
   const pastedNow = await savePasted(store, text);
   let author: ChatMessage = { role: 'author', text, at: new Date().toISOString(), intentIds: [], ...(pastedNow ? { pasted: pastedNow } : {}) };

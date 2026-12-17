@@ -538,6 +538,9 @@ export interface EbookInfo {
  * - `signed-out`: saved to GitHub before, but nobody is signed in to check or save.
  * - `unavailable`: projects are not in a folder on this computer, so there is nothing to save.
  */
+/** The `code` of an error that means no model provider has a key: the page asks for one and retries. */
+export const MODEL_KEY_NEEDED = 'model-key-needed';
+
 export const GITHUB_SAVE_STATES = ['local-only', 'behind', 'saved', 'newer', 'unreachable', 'signed-out', 'unavailable'] as const;
 export type GitHubSaveState = (typeof GITHUB_SAVE_STATES)[number];
 
