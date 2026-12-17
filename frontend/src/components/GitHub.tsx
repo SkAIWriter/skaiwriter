@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 import { BookOpen, Cloud, CloudDownload, CloudUpload, ExternalLink, Loader2 } from 'lucide-react';
-import { encodeProjectId, SHARE_LICENCES, type GitHubSaveResult, type GitHubSaveState, type ShareLicenceId } from '@skai/shared';
+import { SHARE_LICENCES, type GitHubSaveResult, type GitHubSaveState, type ShareLicenceId } from '@skai/shared';
 import { api } from '../api/client';
 import { Badge, Button, Dialog, ErrorNote, TextField } from './ui';
 
@@ -299,28 +299,24 @@ export function ExampleProjects() {
       navigate(`/p/${res.pid}`);
     },
   });
-  if (!examples.data?.length) return null;
+  // One already opened here is in the project list; listing it again only repeats it.
+  const toOpen = examples.data?.filter((e) => !e.openedAs) ?? [];
+  if (!toOpen.length) return null;
   return (
     <section className="mt-8">
       <h2 className="text-sm font-semibold">Examples</h2>
       <p className="mt-1 text-xs text-muted">Real projects made with SkAIWriter, opened from GitHub. Look around, or merge a change of your own to see how it works.</p>
       <div className="mt-3 space-y-2">
-        {examples.data.map((e) => (
+        {toOpen.map((e) => (
           <div key={e.url} className="flex items-center gap-3 rounded-lg border border-line bg-surface p-3">
             <BookOpen size={16} className="shrink-0 text-accent" />
             <div className="min-w-0 flex-1">
               <div className="text-sm font-medium">{e.name}</div>
               <div className="text-xs text-muted">{e.description}</div>
             </div>
-            {e.openedAs ? (
-              <Link to={`/p/${encodeProjectId(e.openedAs)}`} className="text-xs text-accent hover:underline">
-                Opened as {e.openedAs}
-              </Link>
-            ) : (
-              <Button size="sm" disabled={open.isPending} onClick={() => open.mutate(e.url)}>
-                {open.isPending && open.variables === e.url ? <Loader2 size={13} className="animate-spin" /> : <CloudDownload size={13} />} Open
-              </Button>
-            )}
+            <Button size="sm" disabled={open.isPending} onClick={() => open.mutate(e.url)}>
+              {open.isPending && open.variables === e.url ? <Loader2 size={13} className="animate-spin" /> : <CloudDownload size={13} />} Open
+            </Button>
           </div>
         ))}
       </div>

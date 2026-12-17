@@ -100,11 +100,11 @@ describe('saving to GitHub (spec §13)', () => {
     await waitFor(() => expect(saves).toEqual([{ owner: 'author', repoName: 'bowl-tortoise', isPrivate: false, licence: 'cc-by-nc-nd-4.0' }]));
   });
 
-  it('lists the examples: one to open, one already open here', async () => {
+  it('offers the examples not already open here', async () => {
     show(<ExampleProjects />);
     fireEvent.click(await screen.findByRole('button', { name: /Open/ }));
     await waitFor(() => expect(opened).toEqual(['https://github.com/SkAIWriter/circle-pond']));
-    expect(screen.getByText('Opened as Bowl Tortoise')).toBeTruthy();
+    expect(screen.queryByText('Bowl Tortoise')).toBeNull();
   });
 
   it('puts the backend’s words in the top bar', async () => {
