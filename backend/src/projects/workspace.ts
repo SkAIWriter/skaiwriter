@@ -31,7 +31,14 @@ export class Workspace {
       const meta = await store.readMeta();
       const pending = await store.readOptional(PENDING_CHANGESET);
       const intents = pending ? ((JSON.parse(pending) as { intents?: { dropped?: boolean }[] }).intents ?? []).filter((i) => !i.dropped).length : 0;
-      return { latestVersion: await store.latestVersion(), format: meta.fields.targetFormat ?? '', pending: intents, github: await projectGitHubFlag(store) };
+      return {
+        latestVersion: await store.latestVersion(),
+        workingTitle: meta.fields.workingTitle ?? '',
+        format: meta.fields.targetFormat ?? '',
+        pending: intents,
+        lastWorkedAt: await store.lastAuthorInputAt(),
+        github: await projectGitHubFlag(store),
+      };
     } catch {
       return undefined;
     }

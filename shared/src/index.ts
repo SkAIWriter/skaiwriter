@@ -92,7 +92,16 @@ export interface WorkspaceNode {
   path: string;
   children: WorkspaceNode[];
   /** For a project: what the chooser shows about it. */
-  summary?: { latestVersion: number; format: string; pending: number; github: { state: GitHubSaveState; message: string } };
+  summary?: {
+    latestVersion: number;
+    workingTitle: string;
+    format: string;
+    /** Changes waiting for a merge. */
+    pending: number;
+    /** When the author last added anything, or null. */
+    lastWorkedAt: string | null;
+    github: { state: GitHubSaveState; message: string };
+  };
 }
 
 export interface ProjectFileNode {

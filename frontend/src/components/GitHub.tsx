@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { BookOpen, Cloud, CloudDownload, CloudUpload, ExternalLink, Loader2 } from 'lucide-react';
 import { SHARE_LICENCES, type GitHubSaveResult, type GitHubSaveState, type ShareLicenceId } from '@skai/shared';
+import { ago } from '../lib/time';
 import { api } from '../api/client';
 import { Badge, Button, Dialog, ErrorNote, TextField } from './ui';
 
@@ -16,16 +17,6 @@ export const GITHUB_TONE: Record<GitHubSaveState, 'muted' | 'accent' | 'warn' | 
   saved: 'ok',
   unavailable: 'muted',
 };
-
-function ago(iso: string | null): string {
-  if (!iso) return '';
-  const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
-  if (minutes < 1) return 'just now';
-  if (minutes < 60) return `${minutes} min ago`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 48) return `${hours} h ago`;
-  return `${Math.round(hours / 24)} days ago`;
-}
 
 const statusKey = (pid: string) => ['github', pid];
 

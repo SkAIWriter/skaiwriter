@@ -49,6 +49,12 @@ function stamp(): string {
   return new Date().toISOString().replace(/[:.]/g, '-');
 }
 
+/** The time a `stamp()` at the start of a file name stands for, or null. */
+function stampTime(name: string): string | null {
+  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z/.exec(name);
+  return m ? `${m[1]}T${m[2]}:${m[3]}:${m[4]}.${m[5]}Z` : null;
+}
+
 function slug(text: string): string {
   return (
     text
@@ -106,6 +112,16 @@ export class ProjectStore {
   }
 
   /** All files under a folder, as project-relative paths. */
+  /** When the author last added anything (a message, an edit, an upload): the newest input in author/. */
+  async lastAuthorInputAt(): Promise<string | null> {
+    let latest: string | null = null;
+    for (const file of await this.listFiles(AUTHOR_DIR)) {
+      const at = stampTime(file.split('/').pop() ?? '');
+      if (at && (!latest || at > latest)) latest = at;
+    }
+    return latest;
+  }
+
   async listFiles(rel: string): Promise<string[]> {
     const out: string[] = [];
     for (const entry of await this.storage.list(this.p(rel))) {

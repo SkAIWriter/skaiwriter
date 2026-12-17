@@ -109,10 +109,14 @@ describe('project folders', () => {
     const t = tempWorkspace();
     cleanup = t.cleanup;
     const folder = await t.workspace.createFolder('', 'Fiction');
+    const before = new Date().toISOString();
     const id = await t.workspace.createProject(folder, { workingTitle: 'Beach' });
-    expect(await t.workspace.tree()).toEqual([
-      { kind: 'folder', name: 'Fiction', path: 'Fiction', children: [{ kind: 'project', name: 'Beach', path: id, children: [], summary: { latestVersion: 0, format: '', pending: 0, github: { state: 'local-only', message: 'Your work is only on this computer' } } }] },
-    ]);
+    const summary = { latestVersion: 0, workingTitle: 'Beach', format: '', pending: 0, lastWorkedAt: expect.any(String), github: { state: 'local-only', message: 'Your work is only on this computer' } };
+    const tree = await t.workspace.tree();
+    expect(tree).toEqual([{ kind: 'folder', name: 'Fiction', path: 'Fiction', children: [{ kind: 'project', name: 'Beach', path: id, children: [], summary }] }]);
+    // The new project's fields are the author's first input: the last time they worked on it, read back from the file name.
+    const at = tree[0]?.children[0]?.summary?.lastWorkedAt ?? '';
+    expect(at >= before && at <= new Date().toISOString()).toBe(true);
     await expect(t.workspace.createFolder(id, 'inside')).rejects.toBeInstanceOf(WorkspaceError);
   });
 });

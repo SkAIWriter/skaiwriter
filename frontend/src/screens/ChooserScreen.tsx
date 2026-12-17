@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router';
 import { BookOpen, ChevronDown, ChevronRight, CloudDownload, Folder, FolderPlus, Plus } from 'lucide-react';
 import type { ProjectFields, WorkspaceNode } from '@skai/shared';
 import { encodeProjectId } from '@skai/shared';
+import { ago } from '../lib/time';
 import { api } from '../api/client';
 import { TopBar } from '../components/TopBar';
 import { HomeFooter } from '../components/About';
@@ -45,7 +46,7 @@ export function ChooserScreen() {
       <TopBar>
         <span className="text-sm text-muted">/ Projects</span>
       </TopBar>
-      <main className="mx-auto w-full max-w-2xl flex-1 overflow-y-auto px-4 py-8">
+      <main className="mx-auto w-full max-w-3xl flex-1 overflow-y-auto px-4 py-8">
         <div className="flex items-center justify-between">
           <h1 className="text-xl font-semibold">Projects</h1>
           <div className="flex gap-2">
@@ -61,9 +62,9 @@ export function ChooserScreen() {
           </div>
         </div>
         <ErrorNote error={tree.error} />
-        <div className="mt-6 rounded-lg border border-line bg-surface p-2">
-          {tree.data?.length === 0 && <p className="p-4 text-sm text-muted">No projects yet. Add one to begin.</p>}
-          {tree.data?.map((n) => <TreeNode key={n.path} node={n} depth={0} onAdd={setPending} />)}
+        <div className="mt-6">
+          {tree.data?.length === 0 && <p className="rounded-lg border border-line bg-surface p-4 text-sm text-muted">No projects yet. Add one to begin.</p>}
+          {tree.data && <Nodes nodes={tree.data} onAdd={setPending} />}
         </div>
         <ExampleProjects />
         <HomeFooter />
@@ -116,29 +117,64 @@ export function ChooserScreen() {
   );
 }
 
-function TreeNode({ node, depth, onAdd }: { node: WorkspaceNode; depth: number; onAdd: (p: Pending) => void }) {
-  const [open, setOpen] = useState(true);
-  const indent = { paddingLeft: `${depth * 18 + 8}px` };
-
-  if (node.kind === 'project') {
-    return (
-      <Link to={`/p/${encodeProjectId(node.path)}`} style={indent} className="flex items-center gap-2 rounded-md py-2 pr-2 text-sm hover:bg-sunken">
-        <BookOpen size={16} className="text-accent" />
-        <span className="font-medium">{node.name}</span>
-        {node.summary && (
-          <span className="ml-auto flex items-center gap-2 text-xs text-muted">
-            {node.summary.format && <span>{node.summary.format}</span>}
-            <span>{node.summary.latestVersion ? `v${String(node.summary.latestVersion).padStart(4, '0')}` : 'no version yet'}</span>
-            {node.summary.pending > 0 && <Badge tone="accent">{node.summary.pending} pending</Badge>}
-            {node.summary.github.state !== 'unavailable' && <Badge tone={GITHUB_TONE[node.summary.github.state]}>{node.summary.github.message}</Badge>}
-          </span>
-        )}
-      </Link>
-    );
-  }
+/** Projects as cards in a grid; folders as sections holding their own. */
+function Nodes({ nodes, onAdd }: { nodes: WorkspaceNode[]; onAdd: (p: Pending) => void }) {
+  const projects = nodes.filter((n) => n.kind === 'project');
+  const folders = nodes.filter((n) => n.kind === 'folder');
   return (
-    <div>
-      <div style={indent} className="group flex items-center gap-1 rounded-md py-1.5 pr-2 text-sm hover:bg-sunken">
+    <div className="space-y-4">
+      {projects.length > 0 && (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {projects.map((n) => (
+            <ProjectCard key={n.path} node={n} />
+          ))}
+        </div>
+      )}
+      {folders.map((n) => (
+        <FolderSection key={n.path} node={n} onAdd={onAdd} />
+      ))}
+    </div>
+  );
+}
+
+function ProjectCard({ node }: { node: WorkspaceNode }) {
+  const s = node.summary;
+  const showTitle = s?.workingTitle && s.workingTitle.trim().toLowerCase() !== node.name.trim().toLowerCase();
+  const worked = s ? ago(s.lastWorkedAt) : '';
+  return (
+    <Link
+      to={`/p/${encodeProjectId(node.path)}`}
+      className="flex flex-col rounded-lg border border-line bg-surface p-4 transition hover:border-accent/60 hover:shadow-sm"
+    >
+      <div className="flex items-start gap-2">
+        <BookOpen size={18} className="mt-0.5 shrink-0 text-accent" />
+        <div className="min-w-0">
+          <div className="font-medium leading-snug">{node.name}</div>
+          {showTitle && <div className="truncate text-xs italic text-muted">{s.workingTitle}</div>}
+        </div>
+      </div>
+      {s?.format && <p className="mt-2 line-clamp-2 text-xs text-muted">{s.format}</p>}
+      {s && (
+        <div className="mt-auto pt-3">
+          <div className="text-xs text-muted">
+            {s.latestVersion ? `Version ${s.latestVersion}` : 'No version yet'}
+            {worked && ` · last worked on ${worked}`}
+          </div>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {s.pending > 0 && <Badge tone="accent">{s.pending === 1 ? '1 change waiting' : `${s.pending} changes waiting`}</Badge>}
+            {s.github.state !== 'unavailable' && <Badge tone={GITHUB_TONE[s.github.state]}>{s.github.message}</Badge>}
+          </div>
+        </div>
+      )}
+    </Link>
+  );
+}
+
+function FolderSection({ node, onAdd }: { node: WorkspaceNode; onAdd: (p: Pending) => void }) {
+  const [open, setOpen] = useState(true);
+  return (
+    <section>
+      <div className="group flex items-center gap-1 py-1 text-sm">
         <button type="button" className="flex flex-1 items-center gap-1.5 text-left" onClick={() => setOpen(!open)}>
           {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
           <Folder size={16} className="text-muted" />
@@ -153,7 +189,11 @@ function TreeNode({ node, depth, onAdd }: { node: WorkspaceNode; depth: number; 
           </Button>
         </div>
       </div>
-      {open && node.children.map((c) => <TreeNode key={c.path} node={c} depth={depth + 1} onAdd={onAdd} />)}
-    </div>
+      {open && (
+        <div className="ml-2 mt-2 border-l border-line pl-4">
+          {node.children.length ? <Nodes nodes={node.children} onAdd={onAdd} /> : <p className="text-xs text-muted">Empty folder</p>}
+        </div>
+      )}
+    </section>
   );
 }
