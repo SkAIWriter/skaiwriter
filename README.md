@@ -28,7 +28,7 @@ Beyond that, it can:
 - [*Circle Pond*](https://github.com/SkAIWriter/circle-pond), an illustrated read-aloud storybook, made with SkAIWriter from first idea to a book [on sale on Amazon](https://www.amazon.com/dp/B0HTKH6TQB).
 - [*Bowl Tortoise*](https://github.com/SkAIWriter/bowl-tortoise), a short literary book of philosophy, still being written.
 
-On the Projects screen, under **Examples**, click **Open**. Looking around needs no keys; it works in the no-cost mode below too.
+On the Projects screen, under **Examples**, click **Open**. Looking around needs no keys.
 
 > **Status:** tested on macOS with Claude. Claude models from Anthropic are the preferred, and the only fully tested, models for the key agents (the Producer, Continuity, the Drafter and the composer). Other providers are used for niche work: a second opinion from the critics, extra drafts, pictures, read-aloud and web search. Any other combination is at your own risk.
 
@@ -52,7 +52,7 @@ Everything goes in a `SkAIWriter` folder in your home folder: the app, its own c
 
 ## What you need
 
-- **macOS**, with Node.js 24 or newer (`nvm install 24`, or from nodejs.org).
+- **A Mac.** The installer brings everything else, Node.js included. (If you clone the repo instead, you need Node.js 24 or newer.)
 - **An Anthropic key** (console.anthropic.com), for Claude: the preferred, and only fully tested, models for the key agents. A key for any one other provider (OpenAI, Google Gemini or xAI) also runs everything, since an agent set to a provider with no key uses the one you have, but the key agents are untested on those models.
 - **Optional keys**, each adding something:
 
@@ -80,32 +80,16 @@ To get a free key:
 2. Click **Get API key**, then **Create API key**, and copy the key.
 3. In SkAIWriter, paste it under **Google (Gemini)**: under the key icon at the top right, or in the dialog that asks for a key.
 
-## Try it with no keys and no cost
+## Where things are kept
 
-In the cloned folder:
-
-```sh
-npm install
-npm run dev:fake
-```
-
-Open http://127.0.0.1:5190. Every model answer comes from a canned local server, so you can click through the whole app for free, including the examples. The answers are placeholders, not writing. Its projects are kept in `.fake-projects/`.
-
-## Run it for real
-
-```sh
-npm start
-```
-
-Open http://127.0.0.1:5190 and enter your keys under the key icon at the top right. They're saved in `.env` in the repo folder, which git ignores. You can also copy `.env.example` to `.env` and fill it in.
-
-Your projects are kept in `~/SkAIWriter/projects` (set `SKAIWRITER_PROJECTS_DIR` to change that). Keys never go into a project folder.
+- **Your projects:** `~/SkAIWriter/projects`, one folder each. Set `SKAIWRITER_PROJECTS_DIR` in `.env` to keep them somewhere else.
+- **Your keys:** `.env` in the app's folder (`~/SkAIWriter/app` if you used the installer, otherwise the folder you cloned). Keys never go into a project folder, and git ignores `.env`. You can set keys with the key icon at the top right, or copy `.env.example` to `.env` and fill it in.
 
 ## Saving to GitHub
 
 A project can be saved to a GitHub repository, as a backup and to move it to another computer. Open the project and click the flag in the top bar (it starts as "Your work is only on this computer"), or use **Save to GitHub** under the save icon. You sign in once by typing a short code on GitHub's page; the app carries its own git, so there's nothing to install. The first save asks where (your account or an organization), what to call the repository, and whether it is private (the default). After that, each save is one click; nothing is sent until you click.
 
-On another computer, **Open from GitHub** on the Projects screen brings it back, history and all.
+On another computer, **Open from GitHub** on the Projects screen brings it back, history and all. When a project has been saved from another computer since, the Projects screen labels it, and opening it offers **Get the latest**. If this computer has changes of its own too, you can take GitHub's version, and this computer's work is kept in a snapshot first; combining the two isn't built yet.
 
 ## Privacy and safety
 
@@ -131,10 +115,16 @@ On another computer, **Open from GitHub** on the Projects screen brings it back,
 
 ## For developers
 
+Clone the repo, then:
+
 ```sh
+npm install
+npm run dev         # the app at http://127.0.0.1:5190, reloading as you change code
 npm test            # all tests: no network, no keys, no cost
 npm run build       # typecheck everything and build the UI
 ```
+
+**Free test mode:** `npm run dev:fake` runs the whole app against a canned local model server, so you can click through chats and merges with no keys and no cost. The answers are placeholders, not writing. Its projects are kept in `.fake-projects/`. It uses the same address as the normal app, so stop one before starting the other.
 
 - What the product does and why: `SkAIWriter Requirements Specification.md`.
 - How the code is put together, and the rules it follows: `CLAUDE.md`.
