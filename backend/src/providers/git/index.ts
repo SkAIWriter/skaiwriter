@@ -1,6 +1,8 @@
 import fs from 'node:fs';
-import git from 'isomorphic-git';
-import http from 'isomorphic-git/http/node';
+import git, { type HttpClient } from 'isomorphic-git';
+import nodeHttp from 'node:http';
+import nodeHttps from 'node:https';
+import gitHttp from 'isomorphic-git/http/node';
 
 /**
  * Git for a folder on this computer, carried by the app (isomorphic-git), so the user needs no
@@ -8,6 +10,17 @@ import http from 'isomorphic-git/http/node';
  * nothing about projects. A git folder works on real files, which is why it takes a directory
  * on this computer and not the storage service: callers get one from `StorageService.localPath`.
  */
+
+/**
+ * How long GitHub may stay silent before a request is given up. Node's own connections give up
+ * after 5 s of silence, and after a large push GitHub checks the upload for longer than that
+ * before it answers: Circle Pond's first save (90 MB) failed with "Request timed out" (2026-12-17).
+ */
+const QUIET_MS = 10 * 60_000;
+// A fresh connection per request: a reused one keeps the limit the server's Keep-Alive hint set
+// (the server's timeout less a second; 4 s on the test server), whatever `timeout` says.
+const agents = { http: new nodeHttp.Agent({ keepAlive: false, timeout: QUIET_MS }), https: new nodeHttps.Agent({ keepAlive: false, timeout: QUIET_MS }) };
+const http: HttpClient = { request: (req) => gitHttp.request({ ...req, agent: req.url.startsWith('https:') ? agents.https : agents.http }) };
 
 const BRANCH = 'main';
 const REMOTE = 'origin';

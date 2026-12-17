@@ -211,7 +211,15 @@ export const hasSystemGit = (() => {
   }
 })();
 
-export async function gitHttpServer(): Promise<{ urlFor: (name: string) => string; makeBare: (name: string) => string; git: (name: string, ...args: string[]) => string; close: () => Promise<void> }> {
+export async function gitHttpServer(): Promise<{
+  urlFor: (name: string) => string;
+  makeBare: (name: string) => string;
+  git: (name: string, ...args: string[]) => string;
+  /** Stay silent this long before answering a push, as GitHub does while it checks a large one. */
+  quietBeforePushReply: (ms: number) => void;
+  close: () => Promise<void>;
+}> {
+  let quietMs = 0;
   const root = mkdtempSync(path.join(os.tmpdir(), 'skai-git-server-'));
   const server = http.createServer((req, res) => {
     const u = new URL(req.url ?? '/', 'http://localhost');
@@ -230,6 +238,7 @@ export async function gitHttpServer(): Promise<{ urlFor: (name: string) => strin
       },
     });
     req.pipe(child.stdin);
+    const isPush = u.pathname.endsWith('/git-receive-pack');
     let head = Buffer.alloc(0);
     let started = false;
     child.stdout.on('data', (chunk: Buffer) => {
@@ -256,6 +265,25 @@ export async function gitHttpServer(): Promise<{ urlFor: (name: string) => strin
       started = true;
       res.write(head.subarray(end + sep));
     });
+    // Hold the whole reply to a push back for `quietMs`, so the client hears nothing meanwhile.
+    if (isPush && quietMs > 0) {
+      const held: Buffer[] = [];
+      child.stdout.removeAllListeners('data');
+      child.stdout.on('data', (chunk: Buffer) => held.push(chunk));
+      child.stdout.on('end', () => {
+        setTimeout(() => {
+          const all = Buffer.concat(held);
+          const end = all.indexOf('\r\n\r\n') >= 0 ? all.indexOf('\r\n\r\n') : all.indexOf('\n\n');
+          const sep = all.indexOf('\r\n\r\n') >= 0 ? 4 : 2;
+          for (const line of all.subarray(0, end).toString().split(/\r?\n/)) {
+            const i = line.indexOf(':');
+            if (i > 0 && line.slice(0, i).trim().toLowerCase() !== 'status') res.setHeader(line.slice(0, i).trim(), line.slice(i + 1).trim());
+          }
+          res.end(all.subarray(end + sep));
+        }, quietMs);
+      });
+      return;
+    }
     child.stdout.on('end', () => res.end());
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
@@ -267,6 +295,9 @@ export async function gitHttpServer(): Promise<{ urlFor: (name: string) => strin
       const dir = path.join(root, `${name}.git`);
       execFileSync('git', ['init', '--bare', '--quiet', '-b', 'main', dir]);
       return dir;
+    },
+    quietBeforePushReply: (ms) => {
+      quietMs = ms;
     },
     git: (name, ...args) => execFileSync('git', ['--git-dir', path.join(root, `${name}.git`), ...args], { encoding: 'utf8' }),
     close: async () => {

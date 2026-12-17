@@ -117,6 +117,17 @@ describe.skipIf(!hasSystemGit)('saving a project to GitHub', () => {
     expect(nothing.committed).toBe(false);
   });
 
+  it('waits while GitHub checks a large push before answering (Node gives up after 5 s of silence)', async () => {
+    const { store } = await project();
+    server?.quietBeforePushReply(6000);
+    try {
+      const saved = await saveProjectToGitHub(store, { owner: 'author', repoName: 'slow', isPrivate: true, licence: null });
+      expect(saved.status.state).toBe('saved');
+    } finally {
+      server?.quietBeforePushReply(0);
+    }
+  }, 20_000);
+
   it('refuses to overwrite a save made on another computer', async () => {
     const { store } = await project();
     await saveProjectToGitHub(store, { owner: 'author', repoName: 'elsewhere', isPrivate: true, licence: null });
