@@ -110,16 +110,25 @@ const OWN_CONTROLS: Record<MergeRecord['state'], string[]> = {
   approving: ['accept', 'merge_again'],
 };
 
-/** The five states, with the one the merge is in marked. */
+/** The five states in order, as one flow, with the one the merge is in marked. */
 function StateStrip({ state }: { state: MergeRecord['state'] }) {
   return (
-    <ol className="flex flex-wrap gap-1.5 text-xs" aria-label="Merge state">
-      {MERGE_STATES.map((s) => (
-        <li key={s} aria-current={s === state ? 'step' : undefined} className={`rounded-full border px-2.5 py-0.5 ${s === state ? 'border-accent bg-accent/15 font-medium text-ink' : 'border-line text-muted'}`}>
-          {STATE_NAMES[s]}
-        </li>
-      ))}
-    </ol>
+    <div>
+      <h1 className="mb-2 text-lg font-semibold">Merging your changes into a draft</h1>
+      <ol className="flex flex-wrap items-center gap-1 text-xs" aria-label="Merge state">
+        {MERGE_STATES.map((s, i) => (
+          <li key={s} className="flex items-center gap-1">
+            {i > 0 && <ChevronRight size={14} className="text-muted" aria-hidden />}
+            <span
+              aria-current={s === state ? 'step' : undefined}
+              className={`rounded-full border px-2.5 py-0.5 ${s === state ? 'border-accent bg-accent/15 font-medium text-ink' : 'border-line text-muted'}`}
+            >
+              {STATE_NAMES[s]}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }
 
