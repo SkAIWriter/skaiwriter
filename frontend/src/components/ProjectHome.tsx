@@ -55,21 +55,7 @@ export function ProjectHome({
         </Banner>
       )}
 
-      {project.latestVersion === 0 && (
-        <section className="mt-8 rounded-lg border border-line bg-surface px-6 py-10 text-center">
-          <MessageSquare size={28} className="mx-auto text-accent" />
-          <h2 className="mt-4 text-lg font-semibold">Start by talking to the Producer about what you want to work on.</h2>
-          <p className="mx-auto mt-3 max-w-lg text-sm text-muted">
-            Tell it your idea, who it is for, and anything you already have. When you are ready, <span className="font-medium text-ink">Merge your changes</span> turns it into a
-            first draft.
-          </p>
-          {!chatOpen && (
-            <Button variant="primary" className="mt-6" onClick={onOpenChat}>
-              <MessageSquare size={15} /> Open the Producer
-            </Button>
-          )}
-        </section>
-      )}
+      {o?.firstStep && <FirstStep step={o.firstStep} waiting={o.pendingIntents} chatOpen={chatOpen} onOpenChat={onOpenChat} onOpenMerge={onOpenMerge} />}
 
       <section className={`mt-8 grid grid-cols-2 gap-3 ${project.latestVersion ? 'lg:grid-cols-4' : ''}`}>
         {project.latestVersion > 0 && (
@@ -124,6 +110,60 @@ export function ProjectHome({
       )}
       <ErrorNote error={overview.error} />
     </div>
+  );
+}
+
+const FIRST_STEPS = {
+  start: {
+    title: 'Start by talking to the Producer about what you want to work on.',
+    text: 'Tell it your idea, who it is for, and anything you already have.',
+  },
+  'keep-talking': {
+    title: 'Keep talking to the Producer about what you want to write.',
+    text: 'As it understands what you want, it captures it as intents: the changes a merge will make. Then you can merge them into a first draft.',
+  },
+  merge: {
+    title: 'Ready for a first draft.',
+    text: 'Merge your changes turns what you and the Producer settled on into the first draft. You can keep talking first; anything new joins the waiting changes.',
+  },
+};
+
+/** Before the first draft: what to do next, from nothing at all to a first merge. */
+function FirstStep({
+  step,
+  waiting,
+  chatOpen,
+  onOpenChat,
+  onOpenMerge,
+}: {
+  step: keyof typeof FIRST_STEPS;
+  waiting: number;
+  chatOpen: boolean;
+  onOpenChat: () => void;
+  onOpenMerge: () => void;
+}) {
+  const s = FIRST_STEPS[step];
+  return (
+    <section className="mt-8 rounded-lg border border-line bg-surface px-6 py-10 text-center">
+      {step === 'merge' ? <GitPullRequestArrow size={28} className="mx-auto text-accent" /> : <MessageSquare size={28} className="mx-auto text-accent" />}
+      <h2 className="mt-4 text-lg font-semibold">{s.title}</h2>
+      <p className="mx-auto mt-3 max-w-lg text-sm text-muted">
+        {step === 'merge' && `${waiting === 1 ? '1 change is' : `${waiting} changes are`} waiting. `}
+        {s.text}
+      </p>
+      <div className="mt-6 flex justify-center gap-2">
+        {step === 'merge' && (
+          <Button variant="primary" onClick={onOpenMerge}>
+            <GitPullRequestArrow size={15} /> Merge your changes
+          </Button>
+        )}
+        {!chatOpen && (
+          <Button variant={step === 'merge' ? 'secondary' : 'primary'} onClick={onOpenChat}>
+            <MessageSquare size={15} /> Open the Producer
+          </Button>
+        )}
+      </div>
+    </section>
   );
 }
 

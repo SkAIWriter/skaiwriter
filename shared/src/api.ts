@@ -578,6 +578,11 @@ export interface ProjectOverview {
   pendingIntents: number;
   /** When the author last added anything, or null. */
   lastWorkedAt: string | null;
+  /**
+   * Before the first draft, what to do next: `start` (nothing done yet), `keep-talking` (chatted, nothing
+   * captured as an intent yet) or `merge` (intents wait). Null once there is a draft.
+   */
+  firstStep: 'start' | 'keep-talking' | 'merge' | null;
   outputs: {
     /** Finished PDF builds of the latest version. */
     pdfs: { profile: string; name: string; pages: number }[];

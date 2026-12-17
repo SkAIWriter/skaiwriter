@@ -39,6 +39,7 @@ export function ChatDrawer({ pid, prefill, onOpenMerge, onHide, onGetLatest }: {
     onSettled: async () => {
       await qc.invalidateQueries({ queryKey: ['chat', pid] });
       await qc.invalidateQueries({ queryKey: ['project', pid] });
+      await qc.invalidateQueries({ queryKey: ['overview', pid] });
       // The Producer can change agent settings and create or coach agents, and change PDF profiles.
       await qc.invalidateQueries({ queryKey: ['agents', pid] });
       await qc.invalidateQueries({ queryKey: ['pdf-builds', pid] });
@@ -62,6 +63,7 @@ export function ChatDrawer({ pid, prefill, onOpenMerge, onHide, onGetLatest }: {
       setUpload(null);
       setNote('');
       await qc.invalidateQueries({ queryKey: ['project', pid] });
+      await qc.invalidateQueries({ queryKey: ['overview', pid] });
       await qc.invalidateQueries({ queryKey: ['tree', pid] });
     },
   });

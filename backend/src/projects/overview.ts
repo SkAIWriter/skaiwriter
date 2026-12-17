@@ -4,7 +4,7 @@ import { latestBuilds } from '../build/pdfBuild';
 import { coverSummary } from '../build/cover';
 import { ebookInfo } from '../build/ebook';
 import { readDraft } from './content';
-import { AUDIO_DIR, VERSION_IMAGES, versionDir } from './folders';
+import { AUDIO_DIR, AUTHOR_DIR, VERSION_IMAGES, versionDir } from './folders';
 import type { ProjectStore } from './projectStore';
 
 /** What the project's home page shows: the draft's size, what waits, and which outputs exist for the latest version. */
@@ -23,12 +23,17 @@ export async function projectOverview(store: ProjectStore): Promise<ProjectOverv
   const version = draft.version ? versionName(draft.version) : null;
   const audio = version !== null && (await store.listFiles(AUDIO_DIR).catch(() => [])).some((f) => (f.split('/').pop() ?? '').includes(`-${version}-`));
 
+  const pendingIntents = await store.pendingIntentCount();
+  const chatted = (await store.listFiles(joinPath(AUTHOR_DIR, 'chat')).catch(() => [])).length > 0;
+  const firstStep = draft.version ? null : pendingIntents > 0 ? 'merge' : chatted ? 'keep-talking' : 'start';
+
   return {
     version: draft.version,
     chapters: texts.length,
     words: texts.reduce((sum, t) => sum + wordCount(t), 0),
     pictures,
-    pendingIntents: await store.pendingIntentCount(),
+    pendingIntents,
+    firstStep,
     lastWorkedAt: await store.lastAuthorInputAt(),
     outputs: { pdfs, covers: covers.count, currentCover: covers.current, ebookProblem: ebook.problem, audio },
   };
