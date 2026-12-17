@@ -20,7 +20,8 @@ import { useUnsavedPaths } from '../lib/drafts';
 import { useRefreshOnChange } from '../lib/followChanges';
 import { ViewpointDialog } from '../components/ViewpointDialog';
 import { Badge, Button, ErrorNote, usd } from '../components/ui';
-import { useRememberedFlag } from '../lib/remembered';
+import { useRememberedFlag, useRememberedNumber } from '../lib/remembered';
+import { ResizeHandle } from '../components/ResizeHandle';
 
 const MERGE_VIEW = '::merge';
 const AGENTS_VIEW = '::agents';
@@ -31,6 +32,9 @@ const CHOOSING = '::choosing';
 /** How often the project (and its merge) is read: often while a merge runs, and still now and then when none does, so the page always reflects the merge. */
 const RUNNING_POLL_MS = 1500;
 const IDLE_POLL_MS = 5000;
+/** The Producer chat's width: the default, and the narrowest it can be dragged to. */
+const CHAT_WIDTH = 380;
+const CHAT_MIN_WIDTH = 300;
 
 function firstFile(nodes: ProjectFileNode[], path: string): string | null {
   for (const n of nodes) {
@@ -70,6 +74,7 @@ export function ProjectScreen() {
 
   const unsavedPaths = useUnsavedPaths(pid);
   const [chatOpen, setChatOpen] = useRememberedFlag('skai:chat-open', true);
+  const [chatWidth, setChatWidth] = useRememberedNumber('skai:chat-width', CHAT_WIDTH);
   const [chatPrefill, setChatPrefill] = useState<ChatPrefill | null>(null);
   const askProducer = (text: string) => {
     setChatOpen(true);
@@ -185,9 +190,20 @@ export function ProjectScreen() {
           {!view.startsWith('::') && <FileEditor pid={pid} path={view} onOpenMerge={() => setView(MERGE_VIEW)} />}
         </main>
         {chatOpen ? (
-          <div className="w-[380px] shrink-0">
+          <>
+          <ResizeHandle
+            label="Producer chat width"
+            width={chatWidth}
+            onWidth={setChatWidth}
+            min={CHAT_MIN_WIDTH}
+            // The files list (240px) and the editor keep room of their own.
+            max={() => window.innerWidth - 240 - 360}
+            initial={CHAT_WIDTH}
+          />
+          <div className="shrink-0" style={{ width: chatWidth }}>
             <ChatDrawer pid={pid} prefill={chatPrefill} onOpenMerge={() => setView(MERGE_VIEW)} onHide={() => setChatOpen(false)} onGetLatest={() => setGitHubOpen(true)} />
           </div>
+          </>
         ) : (
           <button
             type="button"

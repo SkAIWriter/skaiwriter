@@ -20,3 +20,24 @@ export function useRememberedFlag(key: string, initial: boolean): [boolean, (v: 
   };
   return [value, set];
 }
+
+/** A number remembered in this browser only, such as a panel's width. */
+export function useRememberedNumber(key: string, initial: number): [number, (v: number) => void] {
+  const [value, setValue] = useState(() => {
+    try {
+      const v = Number(localStorage.getItem(key));
+      return localStorage.getItem(key) !== null && Number.isFinite(v) ? v : initial;
+    } catch {
+      return initial;
+    }
+  });
+  const set = (v: number) => {
+    setValue(v);
+    try {
+      localStorage.setItem(key, String(v));
+    } catch {
+      /* per-browser convenience only */
+    }
+  };
+  return [value, set];
+}
