@@ -15,7 +15,7 @@ export const KEY_TERMS: { word: string; meaning: string }[] = [
       'The AI team. Drafters write, the composer combines several drafts into one, Continuity keeps the sauce and story straight, critics check voice and audience, the fact-checker checks real-world claims, the designer lays out PDFs, and the Maverick offers bold ideas. Agents, on the left, shows each one’s model and lets you coach it.',
   },
   { word: 'Ask a character', meaning: 'Interview a character from their own point of view: they know only what they would know at that point in the story.' },
-  { word: 'Output', meaning: 'What you publish: a print-ready PDF, a cover, an ebook, audio, and the authorship report, which says which words came from you and which from AI.' },
+  { word: 'Publish', meaning: 'What you make from a version to put out in the world: a print-ready PDF, a cover, an ebook, audio, and the authorship report, which says which words came from you and which from AI. Download everything downloads it all in one zip file.' },
   { word: 'Spend cap', meaning: 'The most a project may spend on AI. At the cap every model call stops until you raise it. It is under the gear icon.' },
   { word: 'Snapshot', meaning: 'A copy of the whole project, kept on this computer, that you can go back to. Under the save icon.' },
   { word: 'Clone', meaning: 'A separate copy of the project, to try another direction without touching the original. Under the save icon.' },

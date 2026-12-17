@@ -10,6 +10,7 @@ import { ExclusionError } from '../changesets/review';
 import { PdfBuildError } from '../build/pdfBuild';
 import { CoverError, CoverNotFoundError } from '../build/cover';
 import { EbookError } from '../build/ebook';
+import { PublishError } from '../build/publish';
 import { ProfileError } from '../build/profiles';
 import { ProvenanceError } from '../changesets/provenance';
 import { SpeechError } from '../producer/speech';
@@ -39,6 +40,7 @@ function statusFor(err: unknown): number {
     err instanceof PdfBuildError ||
     err instanceof CoverError ||
     err instanceof EbookError ||
+    err instanceof PublishError ||
     err instanceof ProfileError ||
     err instanceof ProvenanceError ||
     err instanceof SpeechError ||

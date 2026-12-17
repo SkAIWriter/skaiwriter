@@ -1,3 +1,4 @@
+import { inflateRawSync } from 'node:zlib';
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import http from 'node:http';
@@ -306,4 +307,22 @@ export async function gitHttpServer(): Promise<{
       rmSync(root, { recursive: true, force: true });
     },
   };
+}
+
+/** Read a zip back: each entry's name, method and text, in order. */
+export function unzip(data: Uint8Array): { name: string; stored: boolean; data: Buffer }[] {
+  const b = Buffer.from(data);
+  const out: { name: string; stored: boolean; data: Buffer }[] = [];
+  let i = 0;
+  while (b.readUInt32LE(i) === 0x04034b50) {
+    const method = b.readUInt16LE(i + 8);
+    const size = b.readUInt32LE(i + 18);
+    const nameLength = b.readUInt16LE(i + 26);
+    const extra = b.readUInt16LE(i + 28);
+    const name = b.subarray(i + 30, i + 30 + nameLength).toString('utf8');
+    const body = b.subarray(i + 30 + nameLength + extra, i + 30 + nameLength + extra + size);
+    out.push({ name, stored: method === 0, data: method === 0 ? Buffer.from(body) : inflateRawSync(body) });
+    i += 30 + nameLength + extra + size;
+  }
+  return out;
 }

@@ -396,7 +396,7 @@ The author can review one file by ear, talking back as they listen. This is for 
 *Must. Built 2026-12-04 (Appendix A.10). Replaces the fixed manuscript and book layouts.*
 
 - **Profiles describe the PDF in the author's words** under a name ("Children's book", "Printable draft"). Every project starts with a default set; the author edits them, makes new ones and deletes them, for this project only. Each saved profile is author input in `author/builds/`.
-- **A merge never builds a PDF.** In Output › PDF builds the author picks a profile and runs it on the latest version, after seeing what it may cost.
+- **A merge never builds a PDF.** In Publish › PDF builds the author picks a profile and runs it on the latest version, after seeing what it may cost.
 - **The designer agent lays the book out.** SkAIWriter turns the draft into plain HTML (title page, chapters, text runs, pictures); the designer writes all the CSS from the profile; Chrome prints it.
 - **The designer reviews the printed pages** as pictures (every page of a book up to 64 pages, a sample of longer ones), with any box measured as too small for its text, and revises the layout until it matches, at most three rounds per run. Hidden or cut-off text always fails a round.
 - **The author gets a link to view the PDF when it is done, and a download button.** Every round's PDF and CSS are kept in the version folder (`builds/<profile>/`), written once.
@@ -521,7 +521,7 @@ The author can review one file by ear, talking back as they listen. This is for 
 
 ### 10.6 Ebook
 
-*Must (2026-12-07, Appendix A.16).* Output › Ebook makes the latest version into an ebook the author can upload to Amazon KDP.
+*Must (2026-12-07, Appendix A.16).* Publish › Ebook makes the latest version into an ebook the author can upload to Amazon KDP.
 
 - **Reflowable EPUB 3 (author's words: "does not have to follow their proprietary format as long as it is reflowable").** KDP takes EPUB directly, as do Apple Books, Kobo and Google Play. The reader's device sets the type and the pages: no page sizes and no fixed type sizes.
 - **What goes in:** each draft file as a section in reading order, its pictures with their captions, a title page, a table of contents (a section's first heading, or "Section N"), and the title and author from the cover's words (else the working title). The front of the current cover, cut at the trim, is the ebook cover when there is one.

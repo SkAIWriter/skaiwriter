@@ -55,7 +55,7 @@ function PrinterNotes({ summary, items }: { summary: (n: number) => string; item
   );
 }
 
-/** Output › PDF builds: the profiles, each one's build of the latest version, and notes to the designer (spec §10.3). */
+/** Publish › PDF builds: the profiles, each one's build of the latest version, and notes to the designer (spec §10.3). */
 export function PdfBuildsDialog({ pid, onClose, onAskProducer }: { pid: string; onClose: () => void; onAskProducer: (text: string) => void }) {
   const qc = useQueryClient();
   const [editing, setEditing] = useState<PdfProfile | 'new' | null>(null);

@@ -580,9 +580,9 @@ export interface ProjectOverview {
   lastWorkedAt: string | null;
   /**
    * What to do next: `start` (nothing done yet), `keep-talking` (chatted, nothing captured as an intent
-   * yet), `merge` (intents wait), or `edit-or-output` (a draft, nothing waiting: edit more, or publish).
+   * yet), `merge` (intents wait), or `edit-or-publish` (a draft, nothing waiting: edit more, or publish).
    */
-  nextStep: 'start' | 'keep-talking' | 'merge' | 'edit-or-output';
+  nextStep: 'start' | 'keep-talking' | 'merge' | 'edit-or-publish';
   outputs: {
     /** Finished PDF builds of the latest version. */
     pdfs: { profile: string; name: string; pages: number }[];

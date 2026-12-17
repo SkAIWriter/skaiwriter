@@ -18,6 +18,8 @@ You approve or send it back. Every version is kept, with a record of which words
 - an **EPUB ebook** that KDP, Apple Books, Kobo and Google Play accept, with pictures scaled down to keep Amazon's per-sale delivery fee low;
 - an **authorship report** saying which words came from you and which from AI, for KDP's AI disclosure and for copyright registration.
 
+**Download everything** puts the draft and all of these in one zip file.
+
 Beyond that, it can:
 - make pictures for the book;
 - read the book aloud;
@@ -107,7 +109,7 @@ On another computer, **Open from GitHub** on the Projects screen brings it back,
 - **Sauce**: The facts and plan behind the work, kept apart from the prose: characters, places, timeline, style and the like. The agents write from it and check the draft against it.
 - **Agents**: The AI team. Drafters write, the composer combines several drafts into one, Continuity keeps the sauce and story straight, critics check voice and audience, the fact-checker checks real-world claims, the designer lays out PDFs, and the Maverick offers bold ideas. Agents, on the left, shows each one’s model and lets you coach it.
 - **Ask a character**: Interview a character from their own point of view: they know only what they would know at that point in the story.
-- **Output**: What you publish: a print-ready PDF, a cover, an ebook, audio, and the authorship report, which says which words came from you and which from AI.
+- **Publish**: What you make from a version to put out in the world: a print-ready PDF, a cover, an ebook, audio, and the authorship report, which says which words came from you and which from AI. Download everything downloads it all in one zip file.
 - **Spend cap**: The most a project may spend on AI. At the cap every model call stops until you raise it. It is under the gear icon.
 - **Snapshot**: A copy of the whole project, kept on this computer, that you can go back to. Under the save icon.
 - **Clone**: A separate copy of the project, to try another direction without touching the original. Under the save icon.

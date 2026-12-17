@@ -38,9 +38,9 @@ export function EbookDialog({ pid, onClose }: { pid: string; onClose: () => void
               <dt className="text-muted">Title</dt>
               <dd>{e.title}</dd>
               <dt className="text-muted">Author</dt>
-              <dd>{e.author || <span className="text-muted">None yet: it comes from the author line in Output › Cover.</span>}</dd>
+              <dd>{e.author || <span className="text-muted">None yet: it comes from the author line in Publish › Cover.</span>}</dd>
               <dt className="text-muted">Cover</dt>
-              <dd>{e.cover ? `The front of cover c${String(e.cover).padStart(4, '0')}, cut at the trim` : <span className="text-muted">None: make one in Output › Cover, or upload your own to KDP.</span>}</dd>
+              <dd>{e.cover ? `The front of cover c${String(e.cover).padStart(4, '0')}, cut at the trim` : <span className="text-muted">None: make one in Publish › Cover, or upload your own to KDP.</span>}</dd>
               <dt className="text-muted">Contents</dt>
               <dd>
                 {e.chapters.length} section{e.chapters.length === 1 ? '' : 's'}

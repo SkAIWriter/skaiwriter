@@ -27,7 +27,7 @@ describe('the project home page', () => {
     const one = await projectOverview(store);
     // Intents still wait (a test writes the version directly): merging stays the next step.
     await store.writeAssistant(PENDING_CHANGESET, JSON.stringify({ intents: [] }));
-    expect((await projectOverview(store)).nextStep).toBe('edit-or-output');
+    expect((await projectOverview(store)).nextStep).toBe('edit-or-publish');
     expect(one).toMatchObject({ nextStep: 'merge', version: 1, chapters: 2, words: 10, outputs: { ebookProblem: null, audio: false } });
   });
 });

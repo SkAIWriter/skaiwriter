@@ -29,7 +29,7 @@ const tag = (n: number) => `c${String(n).padStart(4, '0')}`;
 const LINK_BUTTON = 'inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-xs font-medium text-accent hover:bg-bg';
 const INPUT = 'h-9 w-full rounded-md border border-line bg-bg px-3 text-sm outline-none focus:border-accent';
 
-/** Output › Cover: make a wraparound cover, see it with its guides, and make the next one from it (spec §10.5). */
+/** Publish › Cover: make a wraparound cover, see it with its guides, and make the next one from it (spec §10.5). */
 export function CoverDialog({ pid, onClose }: { pid: string; onClose: () => void }) {
   const state = useQuery({
     queryKey: ['covers', pid],

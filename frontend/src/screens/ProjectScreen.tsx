@@ -12,7 +12,7 @@ import { MergePage } from '../components/merge/MergePage';
 import { mergeClient } from '../components/merge/mergeClient';
 import { ChatDrawer, type ChatPrefill } from '../components/ChatDrawer';
 import { ProjectSettings } from '../components/ProjectSettings';
-import { OutputMenu, SaveMenu } from '../components/ProjectActions';
+import { PublishMenu, SaveMenu } from '../components/ProjectActions';
 import { AgentsPanel } from '../components/AgentsPanel';
 import { JobsMenu } from '../components/Jobs';
 import { GitHubDialog, GitHubFlag, useNewerOnOpen } from '../components/GitHub';
@@ -139,7 +139,7 @@ export function ProjectScreen() {
             <JobsMenu pid={pid} onOpenFile={openFile} />
             {p && <GitHubFlag pid={pid} onOpen={() => setGitHubOpen(true)} />}
             {p && <CostMeter project={p} onOpen={() => setSettingsOpen(true)} />}
-            {p && <OutputMenu pid={pid} project={p} onOpenFile={openFile} onAskProducer={askProducer} />}
+            {p && <PublishMenu pid={pid} project={p} onOpenFile={openFile} onAskProducer={askProducer} />}
             {p && <SaveMenu pid={pid} project={p} onGitHub={() => setGitHubOpen(true)} />}
             {p && (
               <Button size="sm" variant="ghost" title="Project settings" aria-label="Project settings" onClick={() => setSettingsOpen(true)}>

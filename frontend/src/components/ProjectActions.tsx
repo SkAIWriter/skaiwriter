@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
-import { BookImage, BookOpen, Tablet, Camera, Cloud, Copy, FileCheck, FileDown, Headphones, History, Loader2, Save, Sparkles } from 'lucide-react';
+import { FileArchive, BookImage, BookOpen, Tablet, Camera, Cloud, Copy, FileCheck, FileDown, Headphones, History, Loader2, Save, Sparkles } from 'lucide-react';
 import type { AuthorshipReport, ProjectState } from '@skai/shared';
 import { api } from '../api/client';
 import { BookAudioDialog } from './ReadAloud';
@@ -24,7 +24,7 @@ type OutputDialog = 'derive' | 'book-audio' | 'pdf' | 'cover' | 'ebook' | null;
 export type OutputKind = Exclude<OutputDialog, null> | 'authorship';
 
 /**
- * The Output windows, for the Output menu and the project's home page: `open` opens one (the
+ * The Publish windows, for the Publish menu and the project's home page: `open` opens one (the
  * authorship report is made at once and opened as a file); `windows` must be rendered.
  */
 export function useOutputs({ pid, project, onOpenFile, onAskProducer }: { pid: string; project: ProjectState; onOpenFile: (path: string) => void; onAskProducer: (text: string) => void }) {
@@ -82,13 +82,21 @@ export function useOutputs({ pid, project, onOpenFile, onAskProducer }: { pid: s
   };
 }
 
-export function OutputMenu(props: { pid: string; project: ProjectState; onOpenFile: (path: string) => void; onAskProducer: (text: string) => void }) {
+/** Download the zip of everything made from the latest version (free: it asks no model). */
+export function downloadPublished(pid: string): void {
+  const a = document.createElement('a');
+  a.href = api.publishZipUrl(pid);
+  a.download = '';
+  a.click();
+}
+
+export function PublishMenu(props: { pid: string; project: ProjectState; onOpenFile: (path: string) => void; onAskProducer: (text: string) => void }) {
   const outputs = useOutputs(props);
   const noVersion = props.project.latestVersion === 0 ? 'Accept a first version to use this' : null;
   return (
     <>
       <Menu
-        label="Output"
+        label="Publish"
         icon={<FileDown size={14} />}
         items={[
           { label: 'PDF builds…', description: 'Your PDF profiles: build one, view it, tell the designer what to change', icon: <BookOpen size={15} />, onSelect: () => outputs.open('pdf') },
@@ -98,6 +106,8 @@ export function OutputMenu(props: { pid: string; project: ProjectState; onOpenFi
           'divider',
           { label: 'Authorship report', description: 'What you provided, which models and sources were used. Free.', icon: <FileCheck size={15} />, disabledReason: noVersion, onSelect: () => outputs.open('authorship') },
           { label: 'Derive…', description: 'A blurb, synopsis or pitch from this version, saved once', icon: <Sparkles size={15} />, disabledReason: noVersion, onSelect: () => outputs.open('derive') },
+          'divider',
+          { label: 'Download everything (zip)', description: 'The draft and everything made from this version, in one file. Free.', icon: <FileArchive size={15} />, disabledReason: noVersion, onSelect: () => downloadPublished(props.pid) },
         ]}
       />
       {outputs.making && <Loader2 size={14} className="animate-spin text-accent" aria-label="Working" />}

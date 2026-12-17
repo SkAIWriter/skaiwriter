@@ -191,6 +191,7 @@ export const api = {
   listenSession: (pid: string, sid: string) => request<ListenState>('GET', `${p(pid)}/listen/${sid}`),
   ebookInfo: (pid: string) => request<EbookInfo>('GET', `${p(pid)}/ebook`),
   ebookUrl: (pid: string) => `${p(pid)}/ebook/file`,
+  publishZipUrl: (pid: string) => `${p(pid)}/publish/zip`,
   gitHubAccount: () => request<GitHubAccountState>('GET', '/api/github'),
   gitHubSignIn: () => request<GitHubAccountState>('POST', '/api/github/sign-in'),
   gitHubCancelSignIn: () => request<GitHubAccountState>('POST', '/api/github/sign-in/cancel'),

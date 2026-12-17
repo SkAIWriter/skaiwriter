@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { withoutImages, type BackgroundJob, type SpeechEstimate, type SpeechVoices } from '@skai/shared';
+import { versionName, withoutImages, type BackgroundJob, type SpeechEstimate, type SpeechVoices } from '@skai/shared';
 import { latestJob, runningJob, startJob } from '../projects/jobs';
 import { createLogger } from '../logger';
 import { readDraft, sortPaths } from '../projects/content';
@@ -204,7 +204,15 @@ export async function bookText(store: ProjectStore): Promise<{ chapters: string[
   if (!draft.version) throw new SpeechError('There is no committed draft to read yet.');
   const chapters = sortPaths(Object.keys(draft.files)).map((p) => draft.files[p] ?? '');
   const title = (await store.readMeta()).fields.workingTitle ?? 'book';
-  return { chapters, name: `${title}-v${String(draft.version).padStart(4, '0')}`, version: draft.version };
+  return { chapters, name: `${title}-${versionName(draft.version)}`, version: draft.version };
+}
+
+/** The saved whole-book reading of a version, or null. Its name carries the version (`bookText`). */
+export async function bookAudioFile(store: ProjectStore, version: number): Promise<string | null> {
+  if (!(await store.exists(AUDIO_DIR))) return null;
+  const tag = `-${versionName(version)}-`;
+  const found = (await store.listFiles(AUDIO_DIR)).filter((f) => !f.startsWith(`${PARTS_DIR}/`) && (f.split('/').pop() ?? '').includes(tag));
+  return found.sort().at(-1) ?? null;
 }
 
 /** The latest whole-book reading for this project, running or finished. */

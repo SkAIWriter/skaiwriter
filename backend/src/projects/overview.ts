@@ -1,10 +1,11 @@
-import { versionName, wordCount, type ProjectOverview } from '@skai/shared';
+import { wordCount, type ProjectOverview } from '@skai/shared';
 import { joinPath } from '../storage/types';
 import { latestBuilds } from '../build/pdfBuild';
 import { coverSummary } from '../build/cover';
 import { ebookInfo } from '../build/ebook';
+import { bookAudioFile } from '../producer/speech';
 import { readDraft } from './content';
-import { AUDIO_DIR, AUTHOR_DIR, VERSION_IMAGES, versionDir } from './folders';
+import { AUTHOR_DIR, VERSION_IMAGES, versionDir } from './folders';
 import type { ProjectStore } from './projectStore';
 
 /** What the project's home page shows: the draft's size, what waits, and which outputs exist for the latest version. */
@@ -19,13 +20,11 @@ export async function projectOverview(store: ProjectStore): Promise<ProjectOverv
     .map(([profile, b]) => ({ profile, name: b.profileName, pages: b.rounds.at(-1)?.pages ?? 0 }));
   const covers = await coverSummary(store);
   const ebook = await ebookInfo(store);
-  // A whole-book reading is saved under a name that carries the version (bookText in producer/speech).
-  const version = draft.version ? versionName(draft.version) : null;
-  const audio = version !== null && (await store.listFiles(AUDIO_DIR).catch(() => [])).some((f) => (f.split('/').pop() ?? '').includes(`-${version}-`));
+  const audio = draft.version > 0 && (await bookAudioFile(store, draft.version)) !== null;
 
   const pendingIntents = await store.pendingIntentCount();
   const chatted = (await store.listFiles(joinPath(AUTHOR_DIR, 'chat')).catch(() => [])).length > 0;
-  const nextStep = pendingIntents > 0 ? 'merge' : draft.version ? 'edit-or-output' : chatted ? 'keep-talking' : 'start';
+  const nextStep = pendingIntents > 0 ? 'merge' : draft.version ? 'edit-or-publish' : chatted ? 'keep-talking' : 'start';
 
   return {
     version: draft.version,

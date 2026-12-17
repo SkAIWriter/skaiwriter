@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { BookOpen, CheckCircle2, Circle, FileDown, GitPullRequestArrow, MessageSquare, PenLine } from 'lucide-react';
+import { BookOpen, CheckCircle2, Circle, FileArchive, FileDown, GitPullRequestArrow, MessageSquare, PenLine } from 'lucide-react';
 import { versionName, type ProjectOverview, type ProjectState } from '@skai/shared';
 import { api } from '../api/client';
 import { ago } from '../lib/time';
 import { Button, ErrorNote, usd } from './ui';
-import { useOutputs } from './ProjectActions';
+import { downloadPublished, useOutputs } from './ProjectActions';
 
 /** The project's home page: where the work stands, what has been made from it, and what it has cost. */
 export function ProjectHome({
@@ -94,7 +94,7 @@ export function ProjectHome({
         </Stat>
       </section>
 
-      {onOpenDraft && o?.nextStep !== 'edit-or-output' && (
+      {onOpenDraft && o?.nextStep !== 'edit-or-publish' && (
         <div className="mt-4">
           <Button variant="primary" onClick={onOpenDraft}>
             <BookOpen size={15} /> Open the draft
@@ -104,8 +104,15 @@ export function ProjectHome({
 
       {project.latestVersion > 0 && o && (
         <section id={OUTPUTS_ID} className="mt-8 rounded-lg border border-line bg-surface p-5">
-          <h2 className="font-semibold">Ready to publish</h2>
-          <p className="mt-1 text-xs text-muted">For {versionName(project.latestVersion)}. These are also in the Output menu at the top.</p>
+          <div className="flex items-start gap-3">
+            <div className="flex-1">
+              <h2 className="font-semibold">Ready to publish</h2>
+              <p className="mt-1 text-xs text-muted">For {versionName(project.latestVersion)}. These are also in the Publish menu at the top.</p>
+            </div>
+            <Button size="sm" onClick={() => downloadPublished(pid)} title="The draft and everything made from this version, in one file. Free.">
+              <FileArchive size={14} /> Download everything (zip)
+            </Button>
+          </div>
           <ul className="mt-4 divide-y divide-line text-sm">
             <Output label="Print-ready PDF" done={o.outputs.pdfs.length > 0} onOpen={() => outputs.open('pdf')}>
               {o.outputs.pdfs.length ? o.outputs.pdfs.map((p) => `${p.name}, ${p.pages} pages`).join('; ') : 'Not built yet'}
@@ -158,7 +165,7 @@ function NextStep({
       <MessageSquare size={15} /> Open the Producer
     </Button>
   );
-  if (step === 'edit-or-output') {
+  if (step === 'edit-or-publish') {
     return (
       <section className="mt-8">
         <h2 className="text-lg font-semibold">Your draft is ready. What next?</h2>
@@ -171,9 +178,9 @@ function NextStep({
             )}
             {chat}
           </Choice>
-          <Choice icon={<FileDown size={20} />} title="Go to output" text="Make what you publish from this version: a print-ready PDF, a cover, an ebook, an audiobook.">
+          <Choice icon={<FileDown size={20} />} title="Publish" text="Make what you publish from this version: a print-ready PDF, a cover, an ebook, an audiobook.">
             <Button variant="primary" onClick={onSeeOutputs}>
-              <FileDown size={15} /> See outputs
+              <FileDown size={15} /> Publish
             </Button>
           </Choice>
         </div>
