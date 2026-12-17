@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { DEFAULT_ALERT_USD, DEFAULT_CAP_USD, type ProjectFields, type ProjectMeta, type WorkspaceNode } from '@skai/shared';
 import { copyTree, joinPath, normalizePath, StoragePathError, type StorageService } from '../storage/types';
 import { AGENT_TEMPLATES } from '../agents/templates';
@@ -39,7 +40,8 @@ export class Workspace {
   async tree(path = ''): Promise<WorkspaceNode[]> {
     const nodes: WorkspaceNode[] = [];
     for (const entry of await this.storage.list(path)) {
-      if (entry.kind !== 'dir') continue;
+      // Hidden folders are the app's own (a project being opened from GitHub) or the system's.
+      if (entry.kind !== 'dir' || entry.name.startsWith('.')) continue;
       const child = joinPath(path, entry.name);
       if (await this.isProject(child)) {
         nodes.push({ kind: 'project', name: entry.name, path: child, children: [], summary: await this.summarize(child) });
@@ -96,6 +98,41 @@ export class Workspace {
     for (const t of AGENT_TEMPLATES) await store.writeAssistant(agentPath(t.config.name), renderAgentFile(t.config, t.prompt));
     await store.writeAssistant(AUTHORIZATIONS_FILE, AUTHORIZATIONS_TEMPLATE);
     return path;
+  }
+
+  /** Every project's id, in every folder. */
+  async projectIds(path = ''): Promise<string[]> {
+    const ids: string[] = [];
+    for (const node of await this.tree(path)) {
+      if (node.kind === 'project') ids.push(node.path);
+      else ids.push(...(await this.projectIds(node.path)));
+    }
+    return ids;
+  }
+
+  /** A hidden, empty folder in `parent` for a project still arriving (opened from GitHub); `placeProject` names it. */
+  async stagingFolder(parent: string): Promise<string> {
+    await this.assertInsideFolder(parent);
+    const path = joinPath(parent, `.opening-${randomUUID().slice(0, 8)}`);
+    await this.storage.makeDir(path);
+    return path;
+  }
+
+  /** Give a staged project its name, beside the others in its folder, and make sure it has the four project folders. */
+  async placeProject(staged: string, name: string): Promise<string> {
+    if (!(await this.isProject(staged))) throw new WorkspaceError('That is not a SkAIWriter project: it has no project.json at the top.');
+    const parent = staged.split('/').slice(0, -1).join('/');
+    const path = await this.freePath(parent, name);
+    await this.storage.move(staged, path);
+    // Git keeps no empty folders, so one a project had empty comes back missing.
+    for (const folder of PROJECT_FOLDERS) await this.storage.makeDir(joinPath(path, folder));
+    return path;
+  }
+
+  /** Throw away a staged project that did not arrive whole. */
+  async discardStaged(staged: string): Promise<void> {
+    if (!staged.split('/').pop()?.startsWith('.opening-')) throw new WorkspaceError(`Not a staged project: ${staged}`);
+    await this.storage.remove(staged);
   }
 
   private async freePath(parent: string, base: string): Promise<string> {

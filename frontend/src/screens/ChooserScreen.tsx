@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
-import { BookOpen, ChevronDown, ChevronRight, Folder, FolderPlus, Plus } from 'lucide-react';
+import { BookOpen, ChevronDown, ChevronRight, CloudDownload, Folder, FolderPlus, Plus } from 'lucide-react';
 import type { ProjectFields, WorkspaceNode } from '@skai/shared';
 import { encodeProjectId } from '@skai/shared';
 import { api } from '../api/client';
 import { TopBar } from '../components/TopBar';
 import { FieldsForm } from '../components/FieldsForm';
-import { GITHUB_TONE } from '../components/GitHub';
+import { ExampleProjects, GITHUB_TONE, OpenFromGitHubDialog } from '../components/GitHub';
 import { Badge, Button, Dialog, ErrorNote, TextField } from '../components/ui';
 
 type Pending = { kind: 'folder' | 'project'; parent: string } | null;
@@ -17,6 +17,7 @@ export function ChooserScreen() {
   const navigate = useNavigate();
   const tree = useQuery({ queryKey: ['workspace'], queryFn: api.workspace });
   const [pending, setPending] = useState<Pending>(null);
+  const [opening, setOpening] = useState(false);
   const [folderName, setFolderName] = useState('');
   const [fields, setFields] = useState<ProjectFields>({});
 
@@ -47,6 +48,9 @@ export function ChooserScreen() {
         <div className="flex items-center justify-between">
           <h1 className="text-xl font-semibold">Projects</h1>
           <div className="flex gap-2">
+            <Button onClick={() => setOpening(true)}>
+              <CloudDownload size={16} /> Open from GitHub
+            </Button>
             <Button onClick={() => setPending({ kind: 'folder', parent: '' })}>
               <FolderPlus size={16} /> Add folder
             </Button>
@@ -60,6 +64,8 @@ export function ChooserScreen() {
           {tree.data?.length === 0 && <p className="p-4 text-sm text-muted">No projects yet. Add one to begin.</p>}
           {tree.data?.map((n) => <TreeNode key={n.path} node={n} depth={0} onAdd={setPending} />)}
         </div>
+        <ExampleProjects />
+        {opening && <OpenFromGitHubDialog onClose={() => setOpening(false)} />}
       </main>
 
       {pending?.kind === 'folder' && (

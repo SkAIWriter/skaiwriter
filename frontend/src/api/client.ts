@@ -44,6 +44,9 @@ import type {
   GitHubOwnerOption,
   GitHubProjectStatus,
   GitHubSaveResult,
+  GitHubExample,
+  GitHubFirstSave,
+  GitHubRepoOption,
 } from '@skai/shared';
 import { encodeProjectId } from '@skai/shared';
 
@@ -180,7 +183,10 @@ export const api = {
   gitHubSignOut: () => request<GitHubAccountState>('POST', '/api/github/sign-out'),
   gitHubOwners: () => request<GitHubOwnerOption[]>('GET', '/api/github/owners'),
   gitHubStatus: (pid: string) => request<GitHubProjectStatus>('GET', `${p(pid)}/github`),
-  saveToGitHub: (pid: string, first: { owner: string; repoName: string; isPrivate: boolean } | null) => request<GitHubSaveResult>('POST', `${p(pid)}/github/save`, { first }),
+  saveToGitHub: (pid: string, first: GitHubFirstSave | null) => request<GitHubSaveResult>('POST', `${p(pid)}/github/save`, { first }),
+  gitHubRepos: () => request<GitHubRepoOption[]>('GET', '/api/github/repos'),
+  gitHubExamples: () => request<GitHubExample[]>('GET', '/api/github/examples'),
+  openFromGitHub: (url: string, parent = '') => request<{ path: string; pid: string }>('POST', '/api/github/open', { url, parent }),
   coverStudio: (pid: string) => request<CoverStudio>('GET', `${p(pid)}/covers`),
   makeCover: (pid: string, body: Omit<CoverRunRequest, 'confirmed'>) => request<CoverStudio>('POST', `${p(pid)}/covers`, { ...body, confirmed: true }),
   chooseCover: (pid: string, n: number) => request<CoverStudio>('POST', `${p(pid)}/covers/${n}/current`),

@@ -1,11 +1,14 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import type { GitHubAccountState, GitHubOwnerOption, GitHubProjectStatus, GitHubSaveResult } from '@skai/shared';
+import { encodeProjectId, SHARE_LICENCES, type GitHubAccountState, type GitHubExample, type GitHubOwnerOption, type GitHubProjectStatus, type GitHubRepoOption, type GitHubSaveResult, type ShareLicenceId } from '@skai/shared';
 import type { Workspace } from '../projects/workspace';
 import {
   cancelGitHubSignIn,
   gitHubAccountState,
+  gitHubExamples,
   gitHubOwnerOptions,
+  gitHubRepoOptions,
+  openProjectFromGitHub,
   projectGitHubStatus,
   saveProjectToGitHub,
   signOutOfGitHub,
@@ -20,10 +23,13 @@ const SaveBody = z.object({
       owner: z.string().min(1),
       repoName: z.string().regex(/^[A-Za-z0-9._-]{1,100}$/, 'Use letters, digits, ".", "-" or "_"'),
       isPrivate: z.boolean(),
+      licence: z.enum(SHARE_LICENCES.map((l) => l.id) as [ShareLicenceId, ...ShareLicenceId[]]).nullable(),
     })
     .nullable()
     .default(null),
 });
+
+const OpenBody = z.object({ url: z.string().min(1), parent: z.string().default('') });
 
 /** Saving projects to GitHub (spec §13): one sign-in per install, then a save per click. */
 export function registerGitHubRoutes(app: FastifyInstance, workspace: Workspace): void {
@@ -41,6 +47,13 @@ export function registerGitHubRoutes(app: FastifyInstance, workspace: Workspace)
     return gitHubAccountState();
   });
   app.get('/api/github/owners', async (): Promise<GitHubOwnerOption[]> => gitHubOwnerOptions());
+  app.get('/api/github/repos', async (): Promise<GitHubRepoOption[]> => gitHubRepoOptions());
+  app.get('/api/github/examples', async (): Promise<GitHubExample[]> => gitHubExamples(workspace));
+  app.post('/api/github/open', async (req) => {
+    const body = OpenBody.parse(req.body);
+    const path = await openProjectFromGitHub(workspace, body.parent, body.url);
+    return { path, pid: encodeProjectId(path) };
+  });
 
   app.get<P>('/api/projects/:pid/github', async (req): Promise<GitHubProjectStatus> => projectGitHubStatus(await store(req.params.pid)));
   app.post<P>('/api/projects/:pid/github/save', async (req): Promise<GitHubSaveResult> => saveProjectToGitHub(await store(req.params.pid), SaveBody.parse(req.body ?? {}).first));

@@ -1,12 +1,13 @@
-import type { GitHubAccountState, GitHubOwnerOption, GitHubProjectStatus, GitHubSaveResult, GitHubSaveState } from '@skai/shared';
+import { SHARE_LICENCES, type GitHubAccountState, type GitHubExample, type GitHubFirstSave, type GitHubOwnerOption, type GitHubProjectStatus, type GitHubRepoOption, type GitHubSaveResult, type GitHubSaveState, type ProjectMeta } from '@skai/shared';
 import { isMerging } from '../changesets/service';
 import { appVersion, env, updateEnvFile } from '../env';
 import { createLogger } from '../logger';
-import { commitAll, gitStatus, hasCommit, initGitFolder, isGitFolder, push, remoteHead, remoteUrl, type GitAuth } from '../providers/git';
+import { cloneInto, commitAll, gitStatus, hasCommit, initGitFolder, isGitFolder, push, remoteHead, remoteUrl, type GitAuth } from '../providers/git';
 import {
   createGitHubRepo,
   gitHubAccount,
   gitHubOwners,
+  gitHubRepos,
   GitHubSignInError,
   noreplyEmail,
   pollDeviceLogin,
@@ -14,7 +15,8 @@ import {
   type DeviceLogin,
   type GitHubAccount,
 } from '../providers/github';
-import { ASSISTANT_DIR, AUDIO_DIR, IMAGES_DIR, OUTPUT_DIR, SHARE_IGNORE, SHARE_README, SNAPSHOTS_DIR, VERSION_PDF_BUILDS } from './folders';
+import { ASSISTANT_DIR, AUDIO_DIR, IMAGES_DIR, OUTPUT_DIR, SHARE_IGNORE, SHARE_LICENSE, SHARE_README, SNAPSHOTS_DIR, VERSION_PDF_BUILDS } from './folders';
+import type { Workspace } from './workspace';
 import { listJobs } from './jobs';
 import type { ProjectStore } from './projectStore';
 
@@ -212,17 +214,11 @@ export async function projectGitHubStatus(store: ProjectStore, opts: { askGitHub
   return { ...common, state, message, canSave: cannotSaveReason === null, cannotSaveReason };
 }
 
-export interface FirstSave {
-  owner: string;
-  repoName: string;
-  isPrivate: boolean;
-}
-
 /**
  * Save the project to GitHub: commit everything that changed and push. The first save makes the
  * repository (owner, name, private or public) and turns the project folder into its git folder.
  */
-export async function saveProjectToGitHub(store: ProjectStore, first: FirstSave | null): Promise<GitHubSaveResult> {
+export async function saveProjectToGitHub(store: ProjectStore, first: GitHubFirstSave | null): Promise<GitHubSaveResult> {
   const auth = requireToken();
   const dir = store.localDir();
   if (!dir) throw new GitHubSaveError('GitHub saving needs projects in a folder on this computer.');
@@ -237,6 +233,8 @@ export async function saveProjectToGitHub(store: ProjectStore, first: FirstSave 
     if (!owner) throw new GitHubSaveError(`"${first.owner}" is not your account or one of your organizations on GitHub.`);
     const repo = await createGitHubRepo(auth.token, owner, first.repoName.trim(), first.isPrivate, `A writing project made with SkAIWriter`);
     await initGitFolder(dir, repo.cloneUrl);
+    const licence = !first.isPrivate && first.licence ? SHARE_LICENCES.find((l) => l.id === first.licence) : undefined;
+    if (licence) await store.writeShareFile(SHARE_LICENSE, licenceText(licence, await store.readMeta(), store.projectId));
     log.info({ project: store.projectId, repo: repo.htmlUrl }, 'Made a GitHub repository for the project');
   } else {
     if (!(await remoteUrl(dir))) throw new GitHubSaveError('The project folder is already a git folder with no GitHub repository set; SkAIWriter leaves it alone.');
@@ -308,4 +306,95 @@ Open it in SkAIWriter to keep working on it.
 `;
   await store.writeShareFile(SHARE_README, readme);
   await store.writeShareFile(SHARE_IGNORE, IGNORE);
+}
+
+/** The notice Creative Commons asks for, naming the work and its author; the legal code is at the link. */
+function licenceText(licence: (typeof SHARE_LICENCES)[number], meta: ProjectMeta, projectId: string): string {
+  const title = meta.fields.workingTitle?.trim() || projectId.split('/').pop() || projectId;
+  return `"${title}" is licensed under the ${licence.name} licence (${licence.label}).
+
+${licence.summary}.
+
+To view a copy of this licence, visit ${licence.url}
+
+This covers the project's writing and pictures. SkAIWriter, the tool it was made with, has its own licence: https://github.com/SkAIWriter/skaiwriter
+`;
+}
+
+/* ---------- opening a project from GitHub ---------- */
+
+/** Projects anyone can open to try SkAIWriter (PLAN "Going public"). */
+export const EXAMPLES: readonly Omit<GitHubExample, 'openedAs'>[] = [
+  {
+    name: 'Circle Pond',
+    description: 'An illustrated read-aloud storybook, published on Amazon: the whole way from first idea to printed book.',
+    url: 'https://github.com/SkAIWriter/circle-pond',
+  },
+  {
+    name: 'Bowl Tortoise',
+    description: 'A short, literary book of philosophy, still being written.',
+    url: 'https://github.com/SkAIWriter/bowl-tortoise',
+  },
+];
+
+/** `https://github.com/owner/repo` in any of the ways people paste it; null for anything else. Only GitHub: the server never fetches other hosts. */
+export function gitHubCloneUrl(input: string): string | null {
+  const text = input.trim().replace(/\/+$/, '');
+  const m = /^(?:https?:\/\/)?(?:www\.)?github\.com\/([A-Za-z0-9-]{1,39})\/([A-Za-z0-9._-]{1,100}?)(?:\.git)?(?:\/.*)?$/.exec(text) ?? /^([A-Za-z0-9-]{1,39})\/([A-Za-z0-9._-]{1,100}?)(?:\.git)?$/.exec(text);
+  return m ? `https://github.com/${m[1]}/${m[2]}.git` : null;
+}
+
+const sameRepo = (a: string, b: string) => a.replace(/\.git$/, '').toLowerCase() === b.replace(/\.git$/, '').toLowerCase();
+
+/** Which project in the workspace came from `url`, if one did. */
+async function openedFrom(workspace: Workspace, url: string): Promise<string | null> {
+  for (const id of await workspace.projectIds()) {
+    const dir = workspace.project(id).localDir();
+    if (dir && (await isGitFolder(dir))) {
+      const origin = await remoteUrl(dir);
+      if (origin && sameRepo(origin, url)) return id;
+    }
+  }
+  return null;
+}
+
+export async function gitHubExamples(workspace: Workspace): Promise<GitHubExample[]> {
+  return Promise.all(EXAMPLES.map(async (e) => ({ ...e, openedAs: await openedFrom(workspace, e.url) })));
+}
+
+export async function gitHubRepoOptions(): Promise<GitHubRepoOption[]> {
+  return (await gitHubRepos(requireToken().token)).map((r) => ({ fullName: r.fullName, url: r.htmlUrl, isPrivate: r.isPrivate, updatedAt: r.updatedAt }));
+}
+
+/**
+ * Open a project saved on GitHub as a new project here (into `parent`): restore, view and fork
+ * are all this. It arrives in a hidden folder and is named only once it is whole and is a
+ * SkAIWriter project; its name is its working title, else the repository's.
+ */
+export async function openProjectFromGitHub(workspace: Workspace, parent: string, input: string): Promise<string> {
+  const url = gitHubCloneUrl(input);
+  if (!url) throw new GitHubSaveError('Paste a GitHub address, like https://github.com/SkAIWriter/circle-pond');
+  return openProjectFromRepo(workspace, parent, url);
+}
+
+/** The work of `openProjectFromGitHub`, for any git address (tests use a local server). */
+export async function openProjectFromRepo(workspace: Workspace, parent: string, url: string): Promise<string> {
+  const already = await openedFrom(workspace, url);
+  if (already) throw new GitHubSaveError(`It is already open here, as "${already}".`);
+  const staged = await workspace.stagingFolder(parent);
+  try {
+    const dir = workspace.project(staged).localDir();
+    if (!dir) throw new GitHubSaveError('Opening from GitHub needs projects in a folder on this computer.');
+    const t = token();
+    await cloneInto(dir, url, t ? { token: t } : null);
+    if (!(await workspace.isProject(staged))) throw new GitHubSaveError('That repository is not a SkAIWriter project: it has no project.json at the top.');
+    const meta = await workspace.project(staged).readMeta();
+    const repoName = url.replace(/\.git$/, '').split('/').pop() ?? 'Project';
+    const path = await workspace.placeProject(staged, meta.fields.workingTitle?.trim() || repoName);
+    log.info({ project: path, url }, 'Opened a project from GitHub');
+    return path;
+  } catch (err) {
+    await workspace.discardStaged(staged);
+    throw err;
+  }
 }

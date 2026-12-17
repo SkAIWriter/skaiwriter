@@ -118,6 +118,12 @@ export async function gitHubOwners(token: string): Promise<GitHubOwner[]> {
   return [{ login: me.login, kind: 'user' }, ...orgs.map((o) => ({ login: o.login, kind: 'org' as const }))];
 }
 
+/** The repositories the account can read, most recently changed first. */
+export async function gitHubRepos(token: string): Promise<{ fullName: string; cloneUrl: string; htmlUrl: string; isPrivate: boolean; updatedAt: string }[]> {
+  const repos = await api<{ full_name: string; clone_url: string; html_url: string; private: boolean; updated_at: string }[]>(token, '/user/repos?per_page=100&sort=updated');
+  return repos.map((r) => ({ fullName: r.full_name, cloneUrl: r.clone_url, htmlUrl: r.html_url, isPrivate: r.private, updatedAt: r.updated_at }));
+}
+
 /** Make an empty repository under the account or one of its organizations. */
 export async function createGitHubRepo(token: string, owner: GitHubOwner, name: string, isPrivate: boolean, description: string): Promise<GitHubRepo> {
   const path = owner.kind === 'user' ? '/user/repos' : `/orgs/${encodeURIComponent(owner.login)}/repos`;

@@ -21,7 +21,9 @@ export const SNAPSHOTS_DIR = 'snapshots';
 export const GIT_DIR = '.git';
 export const SHARE_README = 'README.md';
 export const SHARE_IGNORE = '.gitignore';
-export const SHARE_FILES = [SHARE_README, SHARE_IGNORE] as const;
+/** Written once, on a public project's first save, when the author chooses a licence. */
+export const SHARE_LICENSE = 'LICENSE';
+export const SHARE_FILES = [SHARE_README, SHARE_IGNORE, SHARE_LICENSE] as const;
 export type ShareFile = (typeof SHARE_FILES)[number];
 /** Not part of the author's project as the app shows it: git's folder, the share files, and system clutter. */
 export function isAppRootEntry(name: string): boolean {

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Cloud, CloudUpload, ExternalLink, Loader2 } from 'lucide-react';
-import type { GitHubSaveResult, GitHubSaveState } from '@skai/shared';
+import { Link, useNavigate } from 'react-router';
+import { BookOpen, Cloud, CloudDownload, CloudUpload, ExternalLink, Loader2 } from 'lucide-react';
+import { encodeProjectId, SHARE_LICENCES, type GitHubSaveResult, type GitHubSaveState, type ShareLicenceId } from '@skai/shared';
 import { api } from '../api/client';
 import { Badge, Button, Dialog, ErrorNote, TextField } from './ui';
 
@@ -160,9 +161,10 @@ function SaveForm({
   const [owner, setOwner] = useState('');
   const [repoName, setRepoName] = useState(suggestedRepoName);
   const [isPrivate, setIsPrivate] = useState(true);
+  const [licence, setLicence] = useState<ShareLicenceId | ''>('');
   const [result, setResult] = useState<GitHubSaveResult | null>(null);
   const save = useMutation({
-    mutationFn: () => api.saveToGitHub(pid, first ? { owner: owner || login, repoName: repoName.trim(), isPrivate } : null),
+    mutationFn: () => api.saveToGitHub(pid, first ? { owner: owner || login, repoName: repoName.trim(), isPrivate, licence: isPrivate ? null : licence || null } : null),
     onSuccess: async (r) => {
       setResult(r);
       qc.setQueryData(statusKey(pid), r.status);
@@ -190,6 +192,19 @@ function SaveForm({
             <input type="checkbox" checked={isPrivate} onChange={(e) => setIsPrivate(e.target.checked)} />
             Private: only you, and people you invite on GitHub, can see it
           </label>
+          {!isPrivate && (
+            <label className="block sm:col-span-2">
+              <span className="mb-1 block text-xs font-medium text-muted">Licence: what others may do with it</span>
+              <select value={licence} onChange={(e) => setLicence(e.target.value as ShareLicenceId | '')} className="h-9 w-full rounded-md border border-line bg-bg px-2 text-sm">
+                <option value="">None: all rights reserved, people may only look</option>
+                {SHARE_LICENCES.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.label}: {l.summary.toLowerCase()}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
       )}
       {!first && state !== 'saved' && changedFiles > 0 && <p className="text-muted">{changedFiles === 1 ? '1 file has' : `${changedFiles} files have`} changed since the last save.</p>}
@@ -210,5 +225,106 @@ function SaveForm({
         </div>
       )}
     </div>
+  );
+}
+
+/** Open a project saved on GitHub as a new project here: an example, one of the user's repositories, or any address. */
+export function OpenFromGitHubDialog({ parent = '', onClose }: { parent?: string; onClose: () => void }) {
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const [url, setUrl] = useState('');
+  const account = useQuery({ queryKey: ['github-account'], queryFn: api.gitHubAccount });
+  const repos = useQuery({ queryKey: ['github-repos'], queryFn: api.gitHubRepos, enabled: account.data?.signedIn ?? false });
+  const open = useMutation({
+    mutationFn: (address: string) => api.openFromGitHub(address, parent),
+    onSuccess: async (res) => {
+      await qc.invalidateQueries({ queryKey: ['workspace'] });
+      await qc.invalidateQueries({ queryKey: ['github-examples'] });
+      onClose();
+      navigate(`/p/${res.pid}`);
+    },
+  });
+  return (
+    <Dialog
+      title="Open from GitHub"
+      onClose={onClose}
+      wide
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" disabled={!url.trim() || open.isPending} onClick={() => open.mutate(url)}>
+            {open.isPending ? <Loader2 size={15} className="animate-spin" /> : <CloudDownload size={15} />} Open
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4 text-sm">
+        <p className="text-muted">Brings a project saved on GitHub here as a new project, with its whole history: your own from another computer, or anyone's public one. A large project can take a few minutes.</p>
+        <TextField label="GitHub address" value={url} onChange={setUrl} placeholder="https://github.com/SkAIWriter/circle-pond" autoFocus />
+        {repos.data && repos.data.length > 0 && (
+          <label className="block">
+            <span className="mb-1 block text-xs font-medium text-muted">Or one of yours</span>
+            <select value="" onChange={(e) => setUrl(e.target.value)} className="h-9 w-full rounded-md border border-line bg-bg px-2 text-sm">
+              <option value="">Choose a repository…</option>
+              {repos.data.map((r) => (
+                <option key={r.fullName} value={r.url}>
+                  {r.fullName}
+                  {r.isPrivate ? ' (private)' : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {open.isPending && (
+          <p className="flex items-center gap-1.5 text-muted">
+            <Loader2 size={13} className="animate-spin" /> Getting it from GitHub…
+          </p>
+        )}
+        <ErrorNote error={open.error} />
+      </div>
+    </Dialog>
+  );
+}
+
+/** The example projects, offered to anyone who wants to see SkAIWriter's work before starting their own. */
+export function ExampleProjects() {
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const examples = useQuery({ queryKey: ['github-examples'], queryFn: api.gitHubExamples });
+  const open = useMutation({
+    mutationFn: (url: string) => api.openFromGitHub(url),
+    onSuccess: async (res) => {
+      await qc.invalidateQueries({ queryKey: ['workspace'] });
+      await qc.invalidateQueries({ queryKey: ['github-examples'] });
+      navigate(`/p/${res.pid}`);
+    },
+  });
+  if (!examples.data?.length) return null;
+  return (
+    <section className="mt-8">
+      <h2 className="text-sm font-semibold">Examples</h2>
+      <p className="mt-1 text-xs text-muted">Real projects made with SkAIWriter, opened from GitHub. Look around, or merge a change of your own to see how it works.</p>
+      <div className="mt-3 space-y-2">
+        {examples.data.map((e) => (
+          <div key={e.url} className="flex items-center gap-3 rounded-lg border border-line bg-surface p-3">
+            <BookOpen size={16} className="shrink-0 text-accent" />
+            <div className="min-w-0 flex-1">
+              <div className="text-sm font-medium">{e.name}</div>
+              <div className="text-xs text-muted">{e.description}</div>
+            </div>
+            {e.openedAs ? (
+              <Link to={`/p/${encodeProjectId(e.openedAs)}`} className="text-xs text-accent hover:underline">
+                Opened as {e.openedAs}
+              </Link>
+            ) : (
+              <Button size="sm" disabled={open.isPending} onClick={() => open.mutate(e.url)}>
+                {open.isPending && open.variables === e.url ? <Loader2 size={13} className="animate-spin" /> : <CloudDownload size={13} />} Open
+              </Button>
+            )}
+          </div>
+        ))}
+      </div>
+      <ErrorNote error={open.error} />
+    </section>
   );
 }

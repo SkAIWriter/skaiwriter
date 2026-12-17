@@ -586,3 +586,47 @@ export interface GitHubSaveResult {
   /** Files left out because they are too large for GitHub. */
   skipped: string[];
 }
+
+/** Licences a public project can carry, offered on its first save to GitHub (written once, as LICENSE). */
+export const SHARE_LICENCES = [
+  {
+    id: 'cc-by-nc-nd-4.0',
+    label: 'CC BY-NC-ND 4.0',
+    summary: 'Others may share it with credit, but not sell it or change it',
+    name: 'Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International',
+    url: 'https://creativecommons.org/licenses/by-nc-nd/4.0/',
+  },
+  {
+    id: 'cc-by-4.0',
+    label: 'CC BY 4.0',
+    summary: 'Others may share and adapt it, even commercially, with credit',
+    name: 'Creative Commons Attribution 4.0 International',
+    url: 'https://creativecommons.org/licenses/by/4.0/',
+  },
+] as const;
+export type ShareLicenceId = (typeof SHARE_LICENCES)[number]['id'];
+
+/** The first save of a project to GitHub: where it goes, and for a public one, its licence. */
+export interface GitHubFirstSave {
+  owner: string;
+  repoName: string;
+  isPrivate: boolean;
+  /** Null: no licence, all rights reserved. */
+  licence: ShareLicenceId | null;
+}
+
+/** A project anyone can open from GitHub to try SkAIWriter. */
+export interface GitHubExample {
+  name: string;
+  description: string;
+  url: string;
+  /** The project already opened from it in this workspace, if any. */
+  openedAs: string | null;
+}
+
+export interface GitHubRepoOption {
+  fullName: string;
+  url: string;
+  isPrivate: boolean;
+  updatedAt: string;
+}

@@ -18,7 +18,12 @@ Beyond the draft, it can:
 - read the book aloud;
 - let you listen to a chapter and talk back to it with your voice.
 
-**Example:** *Circle Pond*, an illustrated read-aloud storybook, was made with SkAIWriter from first idea to a book on sale on Amazon. Its whole history, from the first chat message to the final PDF, will be published as an example project you can open and look through.
+**Examples:** two real projects you can open and look through, with their whole history from the first chat message on:
+
+- [*Circle Pond*](https://github.com/SkAIWriter/circle-pond), an illustrated read-aloud storybook, made with SkAIWriter from first idea to a book on sale on Amazon.
+- [*Bowl Tortoise*](https://github.com/SkAIWriter/bowl-tortoise), a short literary book of philosophy, still being written.
+
+On the Projects screen, under **Examples**, click **Open**. Looking around needs no keys; it works in the no-cost mode below too.
 
 > **Status:** macOS + Anthropic tested. Other models used for secondary roles. All other combinations at your own risk.
 
@@ -47,7 +52,7 @@ npm install
 npm run dev:fake
 ```
 
-Open http://127.0.0.1:5190. Every model answer comes from a canned local server, so you can click through the whole app for free. The answers are placeholders, not writing. Its projects are kept in `.fake-projects/`.
+Open http://127.0.0.1:5190. Every model answer comes from a canned local server, so you can click through the whole app for free, including the examples. The answers are placeholders, not writing. Its projects are kept in `.fake-projects/`.
 
 ## Run it for real
 
@@ -59,10 +64,16 @@ Open http://127.0.0.1:5190 and enter your keys on the **Config** screen (top rig
 
 Your projects are kept in `~/SkAIWriter/projects` (set `SKAIWRITER_PROJECTS_DIR` to change that). Keys never go into a project folder.
 
+## Saving to GitHub
+
+A project can be saved to a GitHub repository, as a backup and to move it to another computer. Open the project and click the flag in the top bar (it starts as "Your work is only on this computer"), or use **Project › Save to GitHub**. You sign in once by typing a short code on GitHub's page; the app carries its own git, so there's nothing to install. The first save asks where (your account or an organization), what to call the repository, and whether it is private (the default). After that, each save is one click; nothing is sent until you click.
+
+On another computer, **Open from GitHub** on the Projects screen brings it back, history and all.
+
 ## Privacy and safety
 
 - Everything runs on your computer. The app listens only on 127.0.0.1 and refuses requests from other websites.
-- Your text goes to the AI providers whose keys you enter, and nowhere else.
+- Your text goes to the AI providers whose keys you enter, and to GitHub only when you click Save to GitHub.
 - A project folder holds everything about the project: your chat messages, uploads, every version, and the record of model calls and costs. Think before sharing one.
 
 ## For developers
@@ -78,4 +89,4 @@ npm run build       # typecheck everything and build the UI
 
 ## License
 
-The code is MIT licensed (see `LICENSE`). The example projects are published separately, under their own license.
+The code is MIT licensed (see `LICENSE`). The example projects are published separately, under CC BY-NC-ND 4.0: share them with credit, but don't sell or change them.

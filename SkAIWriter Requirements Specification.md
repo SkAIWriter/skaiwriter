@@ -537,7 +537,10 @@ The author can review one file by ear, talking back as they listen. This is for 
 - **The flag.** The top bar and the project list say where a project stands: with no repository, that this computer has the only copy; with one, whether GitHub is behind this computer (and by how many changes) or up to date; and when GitHub can't be reached, or has a save this computer lacks, that.
 - **Never overwrite.** A save is refused while a merge or other task runs, and while GitHub has a save this computer lacks.
 - **Left out:** snapshots, audio, picture attempts (the chosen pictures are in each version), PDF builds, and any file over 100 MB, which is named. Each save writes a README naming SkAIWriter as the tool.
-- **Not yet:** opening a project from GitHub, and getting the latest save into a project that changed on both computers (PLAN, "GitHub for projects").
+- **A licence for a public project.** The first save of a public project offers a licence (CC BY-NC-ND 4.0 or CC BY 4.0, or none: all rights reserved), written once as LICENSE.
+- **Open from GitHub.** The Projects screen opens a saved project as a new one, with its history: a GitHub address, or one of the signed-in user's repositories. Public ones need no sign-in. Only GitHub addresses are accepted, and only SkAIWriter projects; a project of the same name gets a number.
+- **Examples.** The Projects screen offers the public examples, Circle Pond and Bowl Tortoise, to open with one click; one already opened here links to it.
+- **Not yet:** getting the latest save into a project that changed on both computers (PLAN, "GitHub for projects").
 
 ## 11. Tracing and cost
 

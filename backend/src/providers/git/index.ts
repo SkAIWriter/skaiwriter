@@ -70,6 +70,18 @@ export async function isGitFolder(dir: string): Promise<boolean> {
   }
 }
 
+/** Copy a repository's `main` into `dir` (which must be empty), with its whole history. A public repository needs no sign-in. */
+export async function cloneInto(dir: string, url: string, auth: GitAuth | null): Promise<void> {
+  try {
+    await git.clone({ fs, http, dir, url, ref: BRANCH, singleBranch: true, ...(auth ? { onAuth: onAuth(auth) } : {}) });
+  } catch (err) {
+    // Seen with github.com/octocat/Hello-World, whose branch is `master`.
+    if (err instanceof git.Errors.NotFoundError) throw new GitRemoteError(`That repository has no "${BRANCH}" branch, so it was not saved by SkAIWriter.`);
+    if (err instanceof git.Errors.HttpError && err.data.statusCode === 401) throw new GitRemoteError('GitHub would not show that repository: it is private, or it does not exist. Sign in to GitHub to open your own private ones.');
+    throw new GitRemoteError(`Could not get it from GitHub: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
 /** Make `dir` a git folder whose `origin` is `url`. */
 export async function initGitFolder(dir: string, url: string): Promise<void> {
   await git.init({ fs, dir, defaultBranch: BRANCH });

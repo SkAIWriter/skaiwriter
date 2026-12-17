@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { GitHubAccountState, GitHubProjectStatus } from '@skai/shared';
-import { GitHubDialog, GitHubFlag } from '../components/GitHub';
+import { MemoryRouter } from 'react-router';
+import { ExampleProjects, GitHubDialog, GitHubFlag } from '../components/GitHub';
 
 const LOCAL: GitHubProjectStatus = {
   state: 'local-only',
@@ -19,6 +20,7 @@ const SAVED: GitHubProjectStatus = { ...LOCAL, state: 'saved', message: 'Saved t
 let account: GitHubAccountState;
 let status: GitHubProjectStatus;
 const saves: unknown[] = [];
+const opened: string[] = [];
 
 vi.mock('../api/client', () => ({
   api: {
@@ -30,6 +32,15 @@ vi.mock('../api/client', () => ({
     gitHubCancelSignIn: () => Promise.resolve(account),
     gitHubSignOut: () => Promise.resolve(account),
     gitHubStatus: () => Promise.resolve(status),
+    gitHubExamples: () =>
+      Promise.resolve([
+        { name: 'Circle Pond', description: 'A storybook.', url: 'https://github.com/SkAIWriter/circle-pond', openedAs: null },
+        { name: 'Bowl Tortoise', description: 'Philosophy.', url: 'https://github.com/SkAIWriter/bowl-tortoise', openedAs: 'Bowl Tortoise' },
+      ]),
+    openFromGitHub: (url: string) => {
+      opened.push(url);
+      return Promise.resolve({ path: 'Circle Pond', pid: 'cp' });
+    },
     gitHubOwners: () =>
       Promise.resolve([
         { login: 'author', kind: 'user' },
@@ -52,7 +63,11 @@ afterEach(() => cleanup());
 
 function show(node: React.ReactNode) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<QueryClientProvider client={qc}>{node}</QueryClientProvider>);
+  render(
+    <MemoryRouter>
+      <QueryClientProvider client={qc}>{node}</QueryClientProvider>
+    </MemoryRouter>,
+  );
 }
 
 describe('saving to GitHub (spec §13)', () => {
@@ -72,8 +87,24 @@ describe('saving to GitHub (spec §13)', () => {
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'Studio' } });
     fireEvent.click(screen.getByRole('button', { name: /Make the repository and save/ }));
     await screen.findByText(/too large for GitHub/);
-    expect(saves).toEqual([{ owner: 'Studio', repoName: 'bowl-tortoise', isPrivate: true }]);
+    expect(saves).toEqual([{ owner: 'Studio', repoName: 'bowl-tortoise', isPrivate: true, licence: null }]);
     await waitFor(() => expect(screen.getByRole('button', { name: /^Save to GitHub$/ })).toBeTruthy());
+  });
+
+  it('offers a public project a licence, and sends it', async () => {
+    account = { signedIn: true, login: 'author', pending: null, error: null };
+    show(<GitHubDialog pid="p" onClose={() => undefined} />);
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Private/ }));
+    fireEvent.change(screen.getByLabelText(/^Licence/), { target: { value: 'cc-by-nc-nd-4.0' } });
+    fireEvent.click(screen.getByRole('button', { name: /Make the repository and save/ }));
+    await waitFor(() => expect(saves).toEqual([{ owner: 'author', repoName: 'bowl-tortoise', isPrivate: false, licence: 'cc-by-nc-nd-4.0' }]));
+  });
+
+  it('lists the examples: one to open, one already open here', async () => {
+    show(<ExampleProjects />);
+    fireEvent.click(await screen.findByRole('button', { name: /Open/ }));
+    await waitFor(() => expect(opened).toEqual(['https://github.com/SkAIWriter/circle-pond']));
+    expect(screen.getByText('Opened as Bowl Tortoise')).toBeTruthy();
   });
 
   it('puts the backend’s words in the top bar', async () => {

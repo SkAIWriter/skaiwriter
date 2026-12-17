@@ -44,7 +44,7 @@ vi.mock('../providers/github', async (importOriginal) => {
   };
 });
 
-const { projectGitHubStatus, repoNameFor, saveProjectToGitHub } = await import('../projects/github');
+const { gitHubCloneUrl, gitHubExamples, openProjectFromRepo, projectGitHubStatus, repoNameFor, saveProjectToGitHub } = await import('../projects/github');
 
 describe.skipIf(!hasSystemGit)('saving a project to GitHub', () => {
   let cleanup = () => {};
@@ -53,6 +53,7 @@ describe.skipIf(!hasSystemGit)('saving a project to GitHub', () => {
   });
   afterAll(async () => {
     await server?.close();
+    server = null;
   });
   afterEach(() => {
     cleanup();
@@ -75,7 +76,7 @@ describe.skipIf(!hasSystemGit)('saving a project to GitHub', () => {
 
     await store.writeAssistant('assistant/audio/cache.mp3', 'not sent');
     await store.saveSnapshot('before');
-    const saved = await saveProjectToGitHub(store, { owner: 'Studio', repoName: 'bowl-tortoise', isPrivate: true });
+    const saved = await saveProjectToGitHub(store, { owner: 'Studio', repoName: 'bowl-tortoise', isPrivate: true, licence: null });
     expect(saved.committed).toBe(true);
     expect(saved.status).toMatchObject({ state: 'saved', message: 'Saved to GitHub', changedFiles: 0, repoUrl: server?.urlFor('bowl-tortoise').replace(/\.git$/, '') });
 
@@ -102,7 +103,7 @@ describe.skipIf(!hasSystemGit)('saving a project to GitHub', () => {
 
   it('shows GitHub behind after the author works, and a second save catches it up', async () => {
     const { store } = await project();
-    await saveProjectToGitHub(store, { owner: 'author', repoName: 'second', isPrivate: true });
+    await saveProjectToGitHub(store, { owner: 'author', repoName: 'second', isPrivate: true, licence: null });
     await store.recordAuthorInput('chat', 'note', 'Make the tortoise older.');
     const behind = await projectGitHubStatus(store);
     expect(behind).toMatchObject({ state: 'behind', message: '1 change only on this computer', changedFiles: 1, canSave: true });
@@ -118,7 +119,7 @@ describe.skipIf(!hasSystemGit)('saving a project to GitHub', () => {
 
   it('refuses to overwrite a save made on another computer', async () => {
     const { store } = await project();
-    await saveProjectToGitHub(store, { owner: 'author', repoName: 'elsewhere', isPrivate: true });
+    await saveProjectToGitHub(store, { owner: 'author', repoName: 'elsewhere', isPrivate: true, licence: null });
     await pushFromAnotherComputer('elsewhere');
 
     await expect(saveProjectToGitHub(store, null)).rejects.toThrow(/doesn't have/);
@@ -129,16 +130,81 @@ describe.skipIf(!hasSystemGit)('saving a project to GitHub', () => {
   it('waits for running work, and needs a sign-in and a place for the first save', async () => {
     const { store } = await project();
     await expect(saveProjectToGitHub(store, null)).rejects.toThrow(/Choose where/);
-    await expect(saveProjectToGitHub(store, { owner: 'stranger', repoName: 'x', isPrivate: true })).rejects.toThrow(/not your account/);
+    await expect(saveProjectToGitHub(store, { owner: 'stranger', repoName: 'x', isPrivate: true, licence: null })).rejects.toThrow(/not your account/);
 
     let finish = () => {};
     startJob(store.projectId, { kind: 'merge', label: 'Merging' }, () => new Promise<void>((r) => (finish = r)));
-    await expect(saveProjectToGitHub(store, { owner: 'author', repoName: 'busy', isPrivate: true })).rejects.toThrow(/running tasks/);
+    await expect(saveProjectToGitHub(store, { owner: 'author', repoName: 'busy', isPrivate: true, licence: null })).rejects.toThrow(/running tasks/);
     expect((await projectGitHubStatus(store)).canSave).toBe(false);
     finish();
 
     signedIn = false;
-    await expect(saveProjectToGitHub(store, { owner: 'author', repoName: 'busy', isPrivate: true })).rejects.toThrow(/Sign in/);
+    await expect(saveProjectToGitHub(store, { owner: 'author', repoName: 'busy', isPrivate: true, licence: null })).rejects.toThrow(/Sign in/);
+  });
+});
+
+describe.skipIf(!hasSystemGit)('opening a project from GitHub', () => {
+  let cleanups: (() => void)[] = [];
+  beforeAll(async () => {
+    server = await gitHttpServer();
+  });
+  afterAll(async () => {
+    await server?.close();
+    server = null;
+  });
+  afterEach(() => {
+    for (const c of cleanups) c();
+    cleanups = [];
+  });
+
+  it('brings a saved project in whole, under its working title, connected to its repository', async () => {
+    const here = tempWorkspace();
+    cleanups.push(here.cleanup);
+    const store = here.workspace.project(await here.workspace.createProject('', { ...ALL_FIELDS, workingTitle: 'Bowl Tortoise' }));
+    await store.writeVersion(1, { 'draft/chapter-01.md': 'The tortoise woke.\n' });
+    await saveProjectToGitHub(store, { owner: 'Studio', repoName: 'opened', isPrivate: false, licence: 'cc-by-nc-nd-4.0' });
+    const licence = server?.git('opened', 'show', 'main:LICENSE') ?? '';
+    expect(licence).toContain('"Bowl Tortoise" is licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International licence');
+    expect(licence).toContain('https://creativecommons.org/licenses/by-nc-nd/4.0/');
+
+    // Another computer, with a project of the same name already there.
+    const there = tempWorkspace();
+    cleanups.push(there.cleanup);
+    await there.workspace.createProject('', { ...ALL_FIELDS, workingTitle: 'Bowl Tortoise' });
+    const path = await openProjectFromRepo(there.workspace, '', server?.urlFor('opened') ?? '');
+    expect(path).toBe('Bowl Tortoise 2');
+    const opened = there.workspace.project(path);
+    expect(await opened.read('output/v0001/draft/chapter-01.md')).toBe('The tortoise woke.\n');
+    expect(await opened.exists('trace')).toBe(true);
+    expect((await projectGitHubStatus(opened, { askGitHub: false })).state).toBe('saved');
+    expect((await there.workspace.tree()).map((n) => n.name).sort()).toEqual(['Bowl Tortoise', 'Bowl Tortoise 2']);
+    await expect(openProjectFromRepo(there.workspace, '', server?.urlFor('opened') ?? '')).rejects.toThrow(/already open here, as "Bowl Tortoise 2"/);
+  });
+
+  it('refuses a repository that is not a project, and leaves nothing behind', async () => {
+    const t = tempWorkspace();
+    cleanups.push(t.cleanup);
+    server?.makeBare('not-a-project');
+    await pushFromAnotherComputer('not-a-project');
+    await expect(openProjectFromRepo(t.workspace, '', server?.urlFor('not-a-project') ?? '')).rejects.toThrow(/not a SkAIWriter project/);
+    expect(await t.storage.list('')).toEqual([]);
+  });
+
+  it('lists the examples, and which one is already open', async () => {
+    const t = tempWorkspace();
+    cleanups.push(t.cleanup);
+    const examples = await gitHubExamples(t.workspace);
+    expect(examples.map((e) => e.url)).toEqual(['https://github.com/SkAIWriter/circle-pond', 'https://github.com/SkAIWriter/bowl-tortoise']);
+    expect(examples.every((e) => e.openedAs === null)).toBe(true);
+  });
+});
+
+describe('GitHub addresses', () => {
+  it('takes a repository however it is pasted, and nothing but GitHub', () => {
+    const want = 'https://github.com/SkAIWriter/circle-pond.git';
+    for (const input of ['https://github.com/SkAIWriter/circle-pond', 'github.com/SkAIWriter/circle-pond/', 'https://github.com/SkAIWriter/circle-pond.git', 'SkAIWriter/circle-pond', 'https://github.com/SkAIWriter/circle-pond/tree/main/output'])
+      expect(gitHubCloneUrl(input)).toBe(want);
+    for (const input of ['https://gitlab.com/a/b', 'http://127.0.0.1:4100/a/b', 'https://github.com.evil.com/a/b', 'circle pond']) expect(gitHubCloneUrl(input)).toBeNull();
   });
 });
 
