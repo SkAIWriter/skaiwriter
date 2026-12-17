@@ -75,7 +75,8 @@ describe('saving to GitHub (spec §13)', () => {
     show(<GitHubDialog pid="p" onClose={() => undefined} />);
     fireEvent.click(await screen.findByRole('button', { name: /Sign in to GitHub/ }));
     expect(await screen.findByText('ABCD-1234')).toBeTruthy();
-    expect(screen.getByText(/Waiting for GitHub/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Click to open GitHub/ })).toBeTruthy();
+    expect(screen.getByText(/Come back here/)).toBeTruthy();
   });
 
   it('asks where the first time, sends the choice, and names what was too large', async () => {
@@ -88,7 +89,17 @@ describe('saving to GitHub (spec §13)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Make the repository and save/ }));
     await screen.findByText(/too large for GitHub/);
     expect(saves).toEqual([{ owner: 'Studio', repoName: 'bowl-tortoise', isPrivate: true, licence: null }]);
-    await waitFor(() => expect(screen.getByRole('button', { name: /^Save to GitHub$/ })).toBeTruthy());
+    await screen.findByText(/Everything in this project is on GitHub/);
+    expect(screen.queryByRole('button', { name: /Save to GitHub/ })).toBeNull();
+  });
+
+  it('stays open when the click that brings the tab back lands outside it', async () => {
+    let closed = false;
+    show(<GitHubDialog pid="p" onClose={() => (closed = true)} />);
+    await screen.findByRole('button', { name: /Sign in to GitHub/ });
+    const backdrop = screen.getByRole('dialog').parentElement;
+    if (backdrop) fireEvent.mouseDown(backdrop);
+    expect(closed).toBe(false);
   });
 
   it('offers a public project a licence, and sends it', async () => {

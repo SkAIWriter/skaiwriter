@@ -35,6 +35,7 @@ export function Dialog({
   wide = false,
   size,
   modal = true,
+  keepOnOutsideClick = false,
 }: {
   title: string;
   onClose: () => void;
@@ -45,6 +46,8 @@ export function Dialog({
   size?: 'huge';
   /** A non-modal panel floats in the corner and leaves the page usable, e.g. a player to read along with. */
   modal?: boolean;
+  /** For a dialog the user leaves and comes back to (signing in on another site): the click that brings the tab back must not close it. */
+  keepOnOutsideClick?: boolean;
 }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -71,7 +74,7 @@ export function Dialog({
   );
   if (!modal) return <div className="fixed bottom-4 left-[16rem] z-50 flex w-[28rem] max-w-[calc(100vw-17rem)]">{panel}</div>;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/30 p-4" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/30 p-4" onMouseDown={keepOnOutsideClick ? undefined : onClose}>
       {panel}
     </div>
   );

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { BookOpen, Cloud, CloudDownload, CloudUpload, ExternalLink, Loader2 } from 'lucide-react';
@@ -70,10 +70,10 @@ export function GitHubDialog({ pid, onClose }: { pid: string; onClose: () => voi
   const s = status.data;
   const pending = account.data?.pending ?? null;
   return (
-    <Dialog title="Save to GitHub" onClose={onClose} wide>
+    <Dialog title="Save to GitHub" onClose={onClose} wide keepOnOutsideClick>
       <div className="space-y-4 text-sm">
         <p className="text-muted">
-          A copy of the whole project on GitHub: a backup, and how it gets to another computer. It is saved only when you click Save. Snapshots, audio, picture attempts and PDF builds stay on this computer.
+          If you want a backup of this project on GitHub, or want to work on it from another computer, get connected to GitHub here. Nothing is sent until you click Save. Snapshots, audio, picture attempts and PDF builds stay on this computer.
         </p>
         {s && (
           <div className="flex items-center gap-2">
@@ -121,19 +121,39 @@ function SignIn({ pending, error, starting, onStart, onCancel }: { pending: { us
       </div>
     );
   }
+  const step = (n: number, body: ReactNode) => (
+    <li className="flex gap-3">
+      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent text-sm font-semibold text-surface">{n}</span>
+      <div className="min-w-0 flex-1 pt-0.5 text-base">{body}</div>
+    </li>
+  );
   return (
-    <div className="space-y-2 rounded-md border border-line bg-sunken p-3">
-      <p>On GitHub's page, enter this code:</p>
-      <p className="select-all font-mono text-2xl tracking-widest">{pending.userCode}</p>
-      <div className="flex items-center gap-2">
-        <Button variant="primary" onClick={() => window.open(pending.verificationUri, '_blank', 'noopener')}>
-          Open GitHub <ExternalLink size={13} />
-        </Button>
-        <Button onClick={onCancel}>Cancel</Button>
-        <span className="flex items-center gap-1.5 text-xs text-muted">
-          <Loader2 size={13} className="animate-spin" /> Waiting for GitHub…
-        </span>
-      </div>
+    <div className="space-y-3 rounded-md border border-line bg-sunken p-4">
+      <ol className="space-y-4">
+        {step(
+          1,
+          <>
+            Write down this code:
+            <p className="mt-1 select-all font-mono text-3xl tracking-widest">{pending.userCode}</p>
+          </>,
+        )}
+        {step(
+          2,
+          <Button variant="primary" onClick={() => window.open(pending.verificationUri, '_blank', 'noopener')}>
+            Click to open GitHub <ExternalLink size={13} />
+          </Button>,
+        )}
+        {step(3, 'Fill in the code on the page that opens, and approve.')}
+        {step(
+          4,
+          <span className="flex items-center gap-2">
+            Come back here. If you complete the access process, this screen will advance. <Loader2 size={14} className="animate-spin text-muted" />
+          </span>,
+        )}
+      </ol>
+      <Button size="sm" onClick={onCancel}>
+        Cancel
+      </Button>
     </div>
   );
 }
@@ -208,11 +228,18 @@ function SaveForm({
         </div>
       )}
       {!first && state !== 'saved' && changedFiles > 0 && <p className="text-muted">{changedFiles === 1 ? '1 file has' : `${changedFiles} files have`} changed since the last save.</p>}
-      {cannotSaveReason && <p className="text-warn">{cannotSaveReason}</p>}
-      <Button variant="primary" disabled={!canSave || save.isPending || (first && !repoName.trim())} onClick={() => save.mutate()}>
-        {save.isPending ? <Loader2 size={15} className="animate-spin" /> : <CloudUpload size={15} />}
-        {first ? 'Make the repository and save' : 'Save to GitHub'}
-      </Button>
+      {state === 'saved' ? (
+        // Nothing to send: a Save button here only raises the question of what it would do.
+        <p className="text-muted">Everything in this project is on GitHub. Make some changes, and you can save again here.</p>
+      ) : (
+        <>
+          {cannotSaveReason && <p className="text-warn">{cannotSaveReason}</p>}
+          <Button variant="primary" disabled={!canSave || save.isPending || (first && !repoName.trim())} onClick={() => save.mutate()}>
+            {save.isPending ? <Loader2 size={15} className="animate-spin" /> : <CloudUpload size={15} />}
+            {first ? 'Make the repository and save' : 'Save to GitHub'}
+          </Button>
+        </>
+      )}
       <ErrorNote error={save.error} />
       {result && (
         <div className="text-xs text-muted">
