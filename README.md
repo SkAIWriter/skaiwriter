@@ -31,23 +31,23 @@ On the Projects screen, under **Examples**, click **Open**. Looking around needs
 
 > **Status:** macOS + Anthropic tested. Other models used for secondary roles. All other combinations at your own risk.
 
-## Get started in three steps
+## Get started
 
-You need [Node.js](https://nodejs.org) 24 or newer on a Mac (its installer includes npm). The first time you use `git`, macOS offers to install its developer tools: say yes.
+On a Mac, open **Terminal** (press Cmd-Space, type `Terminal`, press Return), paste this line and press Return:
 
-1. **Clone the repo.** In Terminal:
-   ```sh
-   git clone https://github.com/SkAIWriter/skaiwriter.git
-   cd skaiwriter
-   ```
-2. **Start it:**
-   ```sh
-   npm start
-   ```
-   The first time, this installs what it needs, which takes a few minutes.
-3. **Open it.** When Terminal says **SkAIWriter is running**, Cmd-click the address under it, http://127.0.0.1:5190, to open it in your browser.
+```sh
+curl -fsSL https://raw.githubusercontent.com/SkAIWriter/skaiwriter/main/install.sh | bash
+```
 
-To look around, open an example under **Examples**. To write, add your Anthropic key on the **Config** screen (top right). To stop it, press Ctrl-C in Terminal; to start it again, run `npm start` in the same folder.
+It takes a few minutes the first time. Nothing needs installing first, and it never asks for your password. When it's done, SkAIWriter opens in your browser. Keep the Terminal window open while you use it; closing it stops SkAIWriter.
+
+Next time, double-click **SkAIWriter** on your Desktop. Pasting the line again updates SkAIWriter and keeps your keys and projects.
+
+To look around, open an example under **Examples**. To write, add your Anthropic key on the **Config** screen (top right).
+
+Everything goes in a `SkAIWriter` folder in your home folder: the app, its own copy of Node.js, and your projects. [install.sh](install.sh) is short, if you'd like to read what it does first.
+
+**If you already use git and Node.js 24:** `git clone https://github.com/SkAIWriter/skaiwriter.git`, `cd skaiwriter`, `npm start`.
 
 ## What you need
 
@@ -67,7 +67,7 @@ To look around, open an example under **Examples**. To write, add your Anthropic
 
 ## Try it with no keys and no cost
 
-After step 1 above:
+In the cloned folder:
 
 ```sh
 npm install

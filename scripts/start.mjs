@@ -1,7 +1,7 @@
 /**
  * `npm start`: everything a new user needs after cloning. Installs the packages when they are
  * missing or out of date, starts the app, waits until it answers, and then prints the one
- * address to open (Cmd-click it in Terminal). If the app is already running, it only says so.
+ * address, and opens it in the browser. If the app is already running, it only says so.
  */
 import { spawn } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
@@ -43,7 +43,8 @@ function needsInstall() {
 }
 
 if (await answers()) {
-  banner(['SkAIWriter is already running.', `Open ${ADDRESS}`]);
+  banner(['SkAIWriter is already running at ' + ADDRESS]);
+  if (process.platform === 'darwin' && !process.env.SKAIWRITER_NO_BROWSER) spawn('open', [ADDRESS], { stdio: 'ignore' });
   process.exit(0);
 }
 
@@ -64,7 +65,8 @@ const start = Date.now();
 while (Date.now() - start < READY_WITHIN_MS) {
   await new Promise((r) => setTimeout(r, 1000));
   if (await answers()) {
-    banner(['SkAIWriter is running.', `Open ${ADDRESS}   (Cmd-click it)`, 'To stop it, press Ctrl-C here. To start it again: npm start']);
+    banner(['SkAIWriter is running at ' + ADDRESS, 'Keep this window open while you use it; closing it stops SkAIWriter.']);
+    if (process.platform === 'darwin' && !process.env.SKAIWRITER_NO_BROWSER) spawn('open', [ADDRESS], { stdio: 'ignore' });
     break;
   }
 }
