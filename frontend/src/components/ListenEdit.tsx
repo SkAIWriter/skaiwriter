@@ -39,7 +39,9 @@ function ListenDialog({ pid, path, onClose, onOpenMerge }: { pid: string; path: 
   const choice = useVoiceChoice();
   const { voice } = choice;
   const [speed, setSpeed] = useRememberedSpeed();
-  const [muteWhileReading, setMuteWhileReading] = useRememberedFlag('skai:listen-mute-while-reading', false);
+  // Off by default: through speakers, the microphone would hear the Producer reading as the author talking.
+  const [headphones, setHeadphones] = useRememberedFlag('skai:listen-headphones', false);
+  const muteWhileReading = !headphones;
   const estimate = useQuery({ queryKey: ['listen-estimate', pid, path, voice], queryFn: () => api.estimateListen(pid, path, voice), enabled: Boolean(voice), gcTime: 0 });
   const [limit, setLimit] = useState('');
   const [phase, setPhase] = useState<'setup' | 'connecting' | 'live'>('setup');
@@ -310,10 +312,12 @@ function ListenDialog({ pid, path, onClose, onOpenMerge }: { pid: string; path: 
           <TextField label="Stop this session at ($)" type="number" value={limit || String(e?.defaultLimitUsd ?? '')} onChange={setLimit} />
         </div>
         <label className="mt-3 flex items-start gap-2 text-sm">
-          <input type="checkbox" className="mt-1" checked={muteWhileReading} onChange={(ev) => setMuteWhileReading(ev.target.checked)} />
+          <input type="checkbox" className="mt-1" checked={headphones} onChange={(ev) => setHeadphones(ev.target.checked)} />
           <span>
-            Mute my microphone while the narrator reads
-            <span className="block text-xs text-muted">Turn this on with speakers, so the mic doesn't hear the narrator. With headphones, leave it off and interrupt by voice.</span>
+            I am wearing headphones
+            <span className="block text-xs text-muted">
+              This option allows you more interactive capability while the Producer is reading. If you are not wearing headphones, you won&rsquo;t be able to interrupt.
+            </span>
           </span>
         </label>
         <CapWarning show={e?.narration.exceedsCap} />
