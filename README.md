@@ -9,9 +9,8 @@ You can write all the content, word for word, or work with an agent, the **Produ
 - Several **drafters** on different models each write a version of a new chapter.
 - A **composer** writes the final chapter from all of them.
 - **Critics** check voice, audience and facts.
-- You approve or send it back.
 
-Every version is kept, with a record of which words came from you and which came from a model, what went into each version, and what it cost.
+You approve or send it back. Every version is kept, with a record of which words came from you and which came from a model, what went into each version, and what it cost. Want John to become Jane, everywhere? The agents handle the name, all the grammar, and point out any plot inconsistencies. It's your intent, merged into your work, the easy way.
 
 **Ready to publish.** It makes the files that print-on-demand and ebook services such as Amazon KDP ask for, so a finished book can go straight to them:
 - a **print-ready PDF** of the interior, laid out for the trim size and paper you describe;
