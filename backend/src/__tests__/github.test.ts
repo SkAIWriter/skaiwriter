@@ -144,7 +144,7 @@ describe.skipIf(!hasSystemGit)('saving a project to GitHub', () => {
 
 describe('repository names', () => {
   it('makes a name GitHub accepts from any project name', () => {
-    expect(repoNameFor('Custodian- Justice Child Awakens')).toBe('custodian-justice-child-awakens');
+    expect(repoNameFor('Circle Pond- The First Year')).toBe('circle-pond-the-first-year');
     expect(repoNameFor('Café: Ünïcode!')).toBe('cafe-unicode');
     expect(repoNameFor('***')).toBe('writing-project');
   });
