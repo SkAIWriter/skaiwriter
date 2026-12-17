@@ -4,7 +4,7 @@ import { webSearchProviders } from '../providers/search';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { ConfigUpdateSchema, ProjectFieldsSchema, type ConfigStatus } from '@skai/shared';
-import { env, projectsDir, updateEnvFile } from '../env';
+import { appVersion, env, projectsDir, updateEnvFile } from '../env';
 import { providerStatuses, resetProviders } from '../providers/llm/registry';
 import type { Workspace } from '../projects/workspace';
 import { encodeProjectId } from '@skai/shared';
@@ -18,6 +18,7 @@ function configStatus(): ConfigStatus {
   const tts = ttsProvider();
   const search = webSearchProviders();
   return {
+    version: appVersion(),
     projectsDir: projectsDir(),
     providers: providerStatuses(),
     webSearchConfigured: search.length > 0,

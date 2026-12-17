@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link, NavLink } from 'react-router';
 import { KeyRound } from 'lucide-react';
+import { HelpButton } from './About';
 
 /** The bar on every screen: the name (home is the project list), a breadcrumb, screen controls, and Config. */
 export function TopBar({ children, end }: { children?: ReactNode; end?: ReactNode }) {
@@ -12,6 +13,7 @@ export function TopBar({ children, end }: { children?: ReactNode; end?: ReactNod
       <div className="flex min-w-0 items-center gap-2">{children}</div>
       <div className="ml-auto flex shrink-0 items-center gap-1.5">
         {end}
+        <HelpButton />
         <NavLink
           to="/config"
           title="API keys and default models"

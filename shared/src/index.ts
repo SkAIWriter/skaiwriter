@@ -522,6 +522,8 @@ export interface ProviderStatus {
 }
 
 export interface ConfigStatus {
+  /** SkAIWriter's version, for About. */
+  version: string;
   projectsDir: string;
   providers: ProviderStatus[];
   webSearchConfigured: boolean;

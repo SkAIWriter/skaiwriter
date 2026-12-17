@@ -6,6 +6,7 @@ import type { ProjectFields, WorkspaceNode } from '@skai/shared';
 import { encodeProjectId } from '@skai/shared';
 import { api } from '../api/client';
 import { TopBar } from '../components/TopBar';
+import { HomeFooter } from '../components/About';
 import { FieldsForm } from '../components/FieldsForm';
 import { ExampleProjects, GITHUB_TONE, OpenFromGitHubDialog } from '../components/GitHub';
 import { Badge, Button, Dialog, ErrorNote, TextField } from '../components/ui';
@@ -65,6 +66,7 @@ export function ChooserScreen() {
           {tree.data?.map((n) => <TreeNode key={n.path} node={n} depth={0} onAdd={setPending} />)}
         </div>
         <ExampleProjects />
+        <HomeFooter />
         {opening && <OpenFromGitHubDialog onClose={() => setOpening(false)} />}
       </main>
 
