@@ -4,7 +4,7 @@ A writing studio that runs on your own computer. You and a team of AI agents tak
 
 SkAIWriter is an open-source project that does not profit from any activity: it has no fees, ads or commissions. What you pay for AI goes straight to the provider whose key you use.
 
-You talk to the **Producer**. It turns what you say into changes you want, and when you're ready it runs a **merge**:
+You can write all the content, word for word, or work with an agent, the **Producer**, to capture your intent. When you're ready, hand over control to the Producer and let it do a **merge**. That's when your latest changes get incorporated with the entire draft by your team of agents:
 - **Continuity** keeps the story's facts (the "sauce") straight.
 - Several **drafters** on different models each write a version of a new chapter.
 - A **composer** writes the final chapter from all of them.

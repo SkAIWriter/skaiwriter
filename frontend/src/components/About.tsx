@@ -31,6 +31,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
           Version {config.data?.version ?? '…'}. Free and open source (<Out href={LINKS.licence}>MIT licence</Out>).
         </p>
         <p className="flex gap-4">
+          <Out href={LINKS.site}>skaiwriter.com</Out>
           <Out href={LINKS.repo}>SkAIWriter on GitHub</Out>
           <Out href={LINKS.issues}>Report a problem</Out>
         </p>

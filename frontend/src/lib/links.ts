@@ -1,5 +1,7 @@
 /** SkAIWriter's places on the web, for About and Help. */
 export const LINKS = {
+  /** The address to share: it forwards to the repository. */
+  site: 'https://skaiwriter.com',
   repo: 'https://github.com/SkAIWriter/skaiwriter',
   guide: 'https://github.com/SkAIWriter/skaiwriter#readme',
   geminiFreePlan: 'https://github.com/SkAIWriter/skaiwriter#trying-it-with-googles-free-gemini-plan',
