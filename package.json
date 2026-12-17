@@ -17,7 +17,7 @@
     "frontend"
   ],
   "scripts": {
-    "start": "npm install --no-audit --no-fund && npm run dev",
+    "start": "node scripts/start.mjs",
     "dev": "concurrently -n api,web -c blue,green \"npm run dev -w backend\" \"npm run dev -w frontend\"",
     "build": "npm run build -w shared && npm run typecheck -w backend && npm run build -w frontend",
     "typecheck": "npm run build -w shared && npm run typecheck -w backend && npm run typecheck -w frontend",

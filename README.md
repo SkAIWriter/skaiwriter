@@ -33,7 +33,7 @@ On the Projects screen, under **Examples**, click **Open**. Looking around needs
 
 ## Get started in three steps
 
-You need [Node.js](https://nodejs.org) 24 or newer on a Mac. The first time you use `git`, macOS offers to install its developer tools: say yes.
+You need [Node.js](https://nodejs.org) 24 or newer on a Mac (its installer includes npm). The first time you use `git`, macOS offers to install its developer tools: say yes.
 
 1. **Clone the repo.** In Terminal:
    ```sh
@@ -45,9 +45,9 @@ You need [Node.js](https://nodejs.org) 24 or newer on a Mac. The first time you 
    npm start
    ```
    The first time, this installs what it needs, which takes a few minutes.
-3. **Open a browser** at http://127.0.0.1:5190.
+3. **Open it.** When Terminal says **SkAIWriter is running**, Cmd-click the address under it, http://127.0.0.1:5190, to open it in your browser.
 
-To look around, open an example under **Examples**. To write, add your Anthropic key on the **Config** screen (top right). To start it again later, run `npm start` in the same folder.
+To look around, open an example under **Examples**. To write, add your Anthropic key on the **Config** screen (top right). To stop it, press Ctrl-C in Terminal; to start it again, run `npm start` in the same folder.
 
 ## What you need
 
