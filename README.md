@@ -20,7 +20,7 @@ Beyond the draft, it can:
 
 **Examples:** two real projects you can open and look through, with their whole history from the first chat message on:
 
-- [*Circle Pond*](https://github.com/SkAIWriter/circle-pond), an illustrated read-aloud storybook, made with SkAIWriter from first idea to a book on sale on Amazon.
+- [*Circle Pond*](https://github.com/SkAIWriter/circle-pond), an illustrated read-aloud storybook, made with SkAIWriter from first idea to a book [on sale on Amazon](https://www.amazon.com/dp/B0HTKH6TQB).
 - [*Bowl Tortoise*](https://github.com/SkAIWriter/bowl-tortoise), a short literary book of philosophy, still being written.
 
 On the Projects screen, under **Examples**, click **Open**. Looking around needs no keys; it works in the no-cost mode below too.
