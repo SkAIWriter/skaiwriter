@@ -165,6 +165,12 @@ function withArt(base: CostEstimate, artUsd: number, capLeft: number): CostEstim
 
 /* ---------- The studio ---------- */
 
+/** How many cover versions there are, and the one in use (the author's pick, or the newest). No model is asked. */
+export async function coverSummary(store: ProjectStore): Promise<{ count: number; current: number | null }> {
+  const latest = await store.latestCover();
+  return { count: latest, current: (await readState(store)).current ?? (latest || null) };
+}
+
 export async function coverStudio(store: ProjectStore): Promise<CoverStudio> {
   const state = await readState(store);
   const latest = await store.latestCover();
@@ -180,7 +186,7 @@ export async function coverStudio(store: ProjectStore): Promise<CoverStudio> {
   return {
     settings: await readSettings(store),
     versions,
-    current: state.current ?? (latest || null),
+    current: (await coverSummary(store)).current,
     run: state.run ? { status: state.run.status, error: state.run.error, startedAt: state.run.startedAt, hasArt: Boolean(state.run.art) } : null,
     models: models.map((m) => ({ id: `${m.provider}/${m.model}`, label: m.label, note: m.paintsLarge ? `${m.note}. Paints covers at 4K.` : m.note, estimateUsd: perImageUsd(m, true), maxReferences: m.maxReferences })),
     defaultModel: models[0] ? `${models[0].provider}/${models[0].model}` : null,

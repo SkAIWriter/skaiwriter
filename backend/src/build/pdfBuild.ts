@@ -151,8 +151,8 @@ export async function latestBuildPages(store: ProjectStore): Promise<{ label: st
   return out;
 }
 
-/** Profiles, the latest version's builds, and what a run costs. */
-export async function pdfBuilds(store: ProjectStore): Promise<PdfBuildsState> {
+/** The latest version's builds, by profile slug. No model is asked (the project's home page shows them with no key). */
+export async function latestBuilds(store: ProjectStore): Promise<{ version: number; profiles: PdfProfile[]; builds: Record<string, PdfBuild> }> {
   const version = await store.latestVersion();
   const profiles = await listProfiles(store);
   const builds: Record<string, PdfBuild> = {};
@@ -160,6 +160,12 @@ export async function pdfBuilds(store: ProjectStore): Promise<PdfBuildsState> {
     const b = version ? await readBuild(store, version, p.slug) : null;
     if (b) builds[p.slug] = b;
   }
+  return { version, profiles, builds };
+}
+
+/** Profiles, the latest version's builds, and what a run costs. */
+export async function pdfBuilds(store: ProjectStore): Promise<PdfBuildsState> {
+  const { version, profiles, builds } = await latestBuilds(store);
   const estimate = await estimateRun(store);
   return { version, profiles, builds, estimates: Object.fromEntries(profiles.map((p) => [p.slug, estimate])), blocked: await blockedReason(store) };
 }

@@ -4,7 +4,7 @@ import { copyTree, joinPath, normalizePath, StoragePathError, type StorageServic
 import { AGENT_TEMPLATES } from '../agents/templates';
 import { agentPath, renderAgentFile } from '../agents/definitions';
 import { AUTHORIZATIONS_TEMPLATE } from './content';
-import { ASSISTANT_DIR, AUTHOR_DIR, AUTHORIZATIONS_FILE, OUTPUT_DIR, PENDING_CHANGESET, PROJECT_FOLDERS, PROJECT_META_FILE, REGRESSION_DIR } from './folders';
+import { ASSISTANT_DIR, AUTHOR_DIR, AUTHORIZATIONS_FILE, OUTPUT_DIR, PROJECT_FOLDERS, PROJECT_META_FILE, REGRESSION_DIR } from './folders';
 import { coachingPath, parseAgentFile } from '../agents/definitions';
 import { ProjectStore } from './projectStore';
 import { projectGitHubFlag } from './github';
@@ -29,13 +29,11 @@ export class Workspace {
     try {
       const store = this.project(path);
       const meta = await store.readMeta();
-      const pending = await store.readOptional(PENDING_CHANGESET);
-      const intents = pending ? ((JSON.parse(pending) as { intents?: { dropped?: boolean }[] }).intents ?? []).filter((i) => !i.dropped).length : 0;
       return {
         latestVersion: await store.latestVersion(),
         workingTitle: meta.fields.workingTitle ?? '',
         format: meta.fields.targetFormat ?? '',
-        pending: intents,
+        pending: await store.pendingIntentCount(),
         lastWorkedAt: await store.lastAuthorInputAt(),
         github: await projectGitHubFlag(store),
       };

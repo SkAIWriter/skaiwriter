@@ -11,6 +11,7 @@ import {
   PRONUNCIATION_FILE,
   IMAGE_STYLE_FILE,
   PDF_PROFILES_DIR,
+  PENDING_CHANGESET,
   SPANS_FILE,
   DERIVED_DIR,
   OUTPUT_DIR,
@@ -112,6 +113,12 @@ export class ProjectStore {
   }
 
   /** All files under a folder, as project-relative paths. */
+  /** Intents waiting for a merge (not dropped). */
+  async pendingIntentCount(): Promise<number> {
+    const pending = await this.readOptional(PENDING_CHANGESET);
+    return pending ? ((JSON.parse(pending) as { intents?: { dropped?: boolean }[] }).intents ?? []).filter((i) => !i.dropped).length : 0;
+  }
+
   /** When the author last added anything (a message, an edit, an upload): the newest input in author/. */
   async lastAuthorInputAt(): Promise<string | null> {
     let latest: string | null = null;

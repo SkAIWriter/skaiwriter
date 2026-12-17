@@ -1,7 +1,8 @@
+import { projectOverview } from '../projects/overview';
 import type { FastifyInstance } from 'fastify';
 import { projectLoader } from './projectLoader';
 import { z } from 'zod';
-import { MERGE_ACTIONS, MergeActionRequestSchema, MergeParametersSchema, missingRequiredFields, ProjectFieldsSchema, type MergeChangeText, type MergeEstimate, type MergeRecord, type ProjectState } from '@skai/shared';
+import { MERGE_ACTIONS, MergeActionRequestSchema, MergeParametersSchema, missingRequiredFields, ProjectFieldsSchema, type MergeChangeText, type MergeEstimate, type MergeRecord, type ProjectOverview, type ProjectState } from '@skai/shared';
 import type { Workspace } from '../projects/workspace';
 import { readCanvasFile, saveCanvasFile, uploadText } from '../projects/canvas';
 import { readChat, sendChat } from '../producer/chat';
@@ -29,6 +30,7 @@ export function registerProjectRoutes(app: FastifyInstance, workspace: Workspace
   type P = { Params: { pid: string } };
 
   app.get<P>('/api/projects/:pid', async (req): Promise<ProjectState> => projectState(await store(req.params.pid)));
+  app.get<P>('/api/projects/:pid/overview', async (req): Promise<ProjectOverview> => projectOverview(await store(req.params.pid)));
 
   /* Background work: merges, the whole book read aloud, format research. */
   app.get<P>('/api/projects/:pid/jobs', async (req) => listJobs((await store(req.params.pid)).projectId));

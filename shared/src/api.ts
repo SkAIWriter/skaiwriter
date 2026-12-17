@@ -566,6 +566,31 @@ export interface GitHubProjectStatus {
   cannotGetLatestReason: string | null;
 }
 
+/** The project's home page: where the work stands, what has been made, what it cost (the cost itself is on ProjectState). */
+export interface ProjectOverview {
+  version: number;
+  chapters: number;
+  /** Words in the latest draft, counted with wordCount. */
+  words: number;
+  /** Pictures in the latest version. */
+  pictures: number;
+  /** Intents waiting for a merge. */
+  pendingIntents: number;
+  /** When the author last added anything, or null. */
+  lastWorkedAt: string | null;
+  outputs: {
+    /** Finished PDF builds of the latest version. */
+    pdfs: { profile: string; name: string; pages: number }[];
+    /** Cover versions made, and the one in use. */
+    covers: number;
+    currentCover: number | null;
+    /** The ebook is made on request; why it can't be yet, or null when it can. */
+    ebookProblem: string | null;
+    /** The whole book has been read aloud for the latest version. */
+    audio: boolean;
+  };
+}
+
 export interface GitHubGetLatestResult {
   status: GitHubProjectStatus;
   /** The snapshot this computer's own work was kept in, when it had any. */
