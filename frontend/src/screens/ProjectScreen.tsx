@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import { AlertTriangle, Bot, ChevronDown, ChevronRight, Eye, GitPullRequestArrow, Loader2, MessageSquare } from 'lucide-react';
 import type { ProjectFileNode } from '@skai/shared';
-import type { ProjectState } from '@skai/shared';
+import { versionName, type ProjectState } from '@skai/shared';
 import { api } from '../api/client';
 import { TopBar } from '../components/TopBar';
 import { FileTree } from '../components/FileTree';
@@ -24,6 +24,10 @@ import { useRememberedFlag } from '../lib/remembered';
 
 const MERGE_VIEW = '::merge';
 const AGENTS_VIEW = '::agents';
+/** A project with no draft yet: start by talking to the Producer. */
+const START_VIEW = '::start';
+/** Until the project and its files have loaded, and the first view is chosen. */
+const CHOOSING = '::choosing';
 /** How often the project (and its merge) is read: often while a merge runs, and still now and then when none does, so the page always reflects the merge. */
 const RUNNING_POLL_MS = 1500;
 const IDLE_POLL_MS = 5000;
@@ -43,7 +47,7 @@ function firstFile(nodes: ProjectFileNode[], path: string): string | null {
 
 export function ProjectScreen() {
   const { pid = '' } = useParams();
-  const [view, setView] = useState<string>(MERGE_VIEW);
+  const [view, setView] = useState<string>(CHOOSING);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [gitHubOpen, setGitHubOpen] = useState(false);
   useNewerOnOpen(pid, () => setGitHubOpen(true));
@@ -81,6 +85,22 @@ export function ProjectScreen() {
       document.title = 'SkAIWriter';
     };
   }, [tabTitle]);
+
+  // Opening a project shows the first chapter of its latest draft; with no draft yet, the start page and the Producer.
+  useEffect(() => {
+    setView(CHOOSING);
+  }, [pid]);
+  const version = project.data?.latestVersion;
+  useEffect(() => {
+    if (view !== CHOOSING || version === undefined || !tree.data) return;
+    const chapter = version ? firstFile(tree.data, `output/${versionName(version)}/draft`) : null;
+    if (chapter) {
+      setView(chapter);
+    } else {
+      setView(START_VIEW);
+      setChatOpen(true);
+    }
+  }, [view, version, tree.data, setChatOpen]);
 
   const openFile = (path: string) => {
     const target = tree.data ? firstFile(tree.data, path) : null;
@@ -156,6 +176,7 @@ export function ProjectScreen() {
             />
           )}
           {view === AGENTS_VIEW && <AgentsPanel pid={pid} onOpenFile={openFile} />}
+          {view === START_VIEW && <StartPage chatOpen={chatOpen} onOpenChat={() => setChatOpen(true)} />}
           {!view.startsWith('::') && <FileEditor pid={pid} path={view} onOpenMerge={() => setView(MERGE_VIEW)} />}
         </main>
         {chatOpen ? (
@@ -186,6 +207,24 @@ export function ProjectScreen() {
             void tree.refetch().then(() => openFile(path));
           }}
         />
+      )}
+    </div>
+  );
+}
+
+function StartPage({ chatOpen, onOpenChat }: { chatOpen: boolean; onOpenChat: () => void }) {
+  return (
+    <div className="mx-auto max-w-lg px-6 py-16 text-center">
+      <MessageSquare size={28} className="mx-auto text-accent" />
+      <h1 className="mt-4 text-lg font-semibold">Start by talking to the Producer about what you want to work on.</h1>
+      <p className="mt-3 text-sm text-muted">
+        Tell it your idea, who it is for, and anything you already have. When you are ready, <span className="font-medium text-ink">Merge your changes</span> turns it into a first
+        draft, which will open here.
+      </p>
+      {!chatOpen && (
+        <Button variant="primary" className="mt-6" onClick={onOpenChat}>
+          <MessageSquare size={15} /> Open the Producer
+        </Button>
       )}
     </div>
   );
