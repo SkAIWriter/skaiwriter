@@ -11,10 +11,14 @@ You talk to the **Producer**. It turns what you say into changes you want, and w
 
 Every version is kept, with a record of which words came from you and which came from a model, what went into each version, and what it cost.
 
-Beyond the draft, it can:
-- design a print-ready PDF and a wraparound cover;
-- export an EPUB ebook;
-- make pictures;
+**Ready to publish.** It makes the files that print-on-demand and ebook services such as Amazon KDP ask for, so a finished book can go straight to them:
+- a **print-ready PDF** of the interior, laid out for the trim size and paper you describe;
+- a **wraparound cover** (front, spine and back) sized from the page count and paper, with bleed and a space for the barcode;
+- an **EPUB ebook** that KDP, Apple Books, Kobo and Google Play accept, with pictures scaled down to keep Amazon's per-sale delivery fee low;
+- an **authorship report** saying which words came from you and which from AI, for KDP's AI disclosure and for copyright registration.
+
+Beyond that, it can:
+- make pictures for the book;
 - read the book aloud;
 - let you listen to a chapter and talk back to it with your voice.
 
