@@ -63,6 +63,10 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
             </li>
           ))}
         </ol>
+        <p className="text-muted">
+          Claude models from Anthropic are preferred, and the only fully tested models for the key agents; other providers are used for niche work. To try SkAIWriter before paying,
+          Google offers a free Gemini plan, with limits and terms of its own that SkAIWriter does not vouch for: <Out href={LINKS.geminiFreePlan}>read this first</Out>.
+        </p>
         <p className="text-muted">Anything that costs money shows an estimate first and waits for your click. Each project has a spend cap, in Project › Settings.</p>
         <p className="flex gap-4">
           <Out href={LINKS.guide}>The full guide</Out>

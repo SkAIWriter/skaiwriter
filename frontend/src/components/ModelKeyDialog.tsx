@@ -4,6 +4,7 @@ import { ExternalLink, Loader2 } from 'lucide-react';
 import type { ProviderId } from '@skai/shared';
 import { api, onModelKeyNeeded } from '../api/client';
 import { PROVIDERS } from '../lib/providers';
+import { LINKS } from '../lib/links';
 import { Button, Dialog, ErrorNote, TextField } from './ui';
 
 /**
@@ -51,7 +52,7 @@ export function ModelKeyDialog() {
   return (
     <Dialog title="Add an AI model key" onClose={() => finish(false)} keepOnOutsideClick>
       <div className="space-y-4 text-sm">
-        <p>This step needs an AI model. SkAIWriter works with a key from any one of these. Claude is the one its writing agents were tuned on.</p>
+        <p>This step needs an AI model. A key from any one of these works. Claude, from Anthropic, is preferred: it is the only fully tested model for the key agents; the others are used for niche work.</p>
         <fieldset className="space-y-1.5">
           {PROVIDERS.map((p) => (
             <label key={p.id} className="flex items-center gap-2">
@@ -64,6 +65,12 @@ export function ModelKeyDialog() {
         <a href={form.keyUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent hover:underline">
           Get a {form.name} key <ExternalLink size={13} />
         </a>
+        {provider === 'gemini' && (
+          <p className="rounded-md bg-sunken px-3 py-2 text-xs text-muted">
+            Google offers a free Gemini plan with small daily limits. SkAIWriter has no connection to Google and does not vouch for it: on the free plan, Google&rsquo;s terms let it use
+            what you send to improve its products. Read them before sending unpublished work. <a className="text-accent hover:underline" href={LINKS.geminiFreePlan} target="_blank" rel="noreferrer">More about the free plan</a>
+          </p>
+        )}
         <TextField label="Paste your key" type="password" value={key} onChange={setKey} autoFocus hint="Saved on this computer only. Using it is charged to your account; anything that costs money shows an estimate first." />
         <ErrorNote error={save.error} />
         <div className="flex gap-2">

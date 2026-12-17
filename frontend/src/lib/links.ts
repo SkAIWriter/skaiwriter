@@ -2,6 +2,7 @@
 export const LINKS = {
   repo: 'https://github.com/SkAIWriter/skaiwriter',
   guide: 'https://github.com/SkAIWriter/skaiwriter#readme',
+  geminiFreePlan: 'https://github.com/SkAIWriter/skaiwriter#trying-it-with-googles-free-gemini-plan',
   issues: 'https://github.com/SkAIWriter/skaiwriter/issues/new',
   licence: 'https://github.com/SkAIWriter/skaiwriter/blob/main/LICENSE',
   circlePondOnAmazon: 'https://www.amazon.com/dp/B0HTKH6TQB',

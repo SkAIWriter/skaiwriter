@@ -31,7 +31,7 @@ Beyond that, it can:
 
 On the Projects screen, under **Examples**, click **Open**. Looking around needs no keys; it works in the no-cost mode below too.
 
-> **Status:** macOS + Anthropic tested. Other models used for secondary roles. All other combinations at your own risk.
+> **Status:** tested on macOS with Claude. Claude models from Anthropic are the preferred, and the only fully tested, models for the key agents (the Producer, Continuity, the Drafter and the composer). Other providers are used for niche work: a second opinion from the critics, extra drafts, pictures, read-aloud and web search. Any other combination is at your own risk.
 
 ## Get started
 
@@ -54,7 +54,7 @@ Everything goes in a `SkAIWriter` folder in your home folder: the app, its own c
 ## What you need
 
 - **macOS**, with Node.js 24 or newer (`nvm install 24`, or from nodejs.org).
-- **A key for any one AI model provider**: Anthropic (console.anthropic.com), OpenAI, Google Gemini or xAI. One is enough to run everything; an agent set to a provider with no key uses the one you have. Claude is recommended: the writing agents were tuned on it.
+- **An Anthropic key** (console.anthropic.com), for Claude: the preferred, and only fully tested, models for the key agents. A key for any one other provider (OpenAI, Google Gemini or xAI) also runs everything, since an agent set to a provider with no key uses the one you have, but the key agents are untested on those models.
 - **Optional keys**, each adding something:
 
 | Key | What it adds |
@@ -66,6 +66,20 @@ Everything goes in a `SkAIWriter` folder in your home folder: the app, its own c
 | ElevenLabs | Read-aloud voices (otherwise OpenAI's) |
 
 **This spends real money on your API accounts.** Anything that costs money shows an estimate and waits for your click, and each project has a spend cap. A merge on a short picture book costs a few dollars; on a novel it can cost tens of dollars.
+
+### Trying it with Google's free Gemini plan
+
+Google offers a free Gemini API plan, which is a way to try SkAIWriter before paying for anything. SkAIWriter has no connection to Google and does not recommend or vouch for this plan; it is Google's offer, on Google's terms, which can change at any time. Know before you use it:
+
+- **Google may use what you send.** Google's terms for the free plan let it use what you send to improve its products. Read them before sending unpublished work.
+- **The daily limits are small.** Chatting with the Producer works; a merge makes many calls and may stop for the day partway through. It resumes later where it stopped.
+- **It is not what SkAIWriter is tested with.** Expect weaker writing than with Claude.
+
+To get a free key:
+
+1. Go to [aistudio.google.com](https://aistudio.google.com) and sign in with a Google account.
+2. Click **Get API key**, then **Create API key**, and copy the key.
+3. In SkAIWriter, paste it under **Google (Gemini)**: on the **Config** screen, or in the dialog that asks for a key.
 
 ## Try it with no keys and no cost
 
