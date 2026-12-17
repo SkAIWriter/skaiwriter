@@ -288,8 +288,8 @@ function ListenDialog({ pid, path, onClose, onOpenMerge }: { pid: string; path: 
       >
         <ErrorNote error={choice.voices.error ?? estimate.error ?? error} />
         <p className="text-sm">
-          The narrator reads this chapter one passage at a time and stops. Talk at any point: give a note ("shorten that"), ask a question ("does she know yet?"), or say
-          "continue". Notes become intents; nothing changes until you merge.
+          Interact with the Producer just by talking. When you start this feature, the Producer reads the chapter one passage at a time. Talk at any point: give a note
+          ("shorten that"), ask a question ("does she know yet?"), or say "continue". Notes become intents; nothing changes until you merge.
         </p>
         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <VoicePicker choice={choice} disabled={phase === 'connecting'} onChange={choice.choose} />
