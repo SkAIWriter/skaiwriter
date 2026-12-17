@@ -532,7 +532,7 @@ The author can review one file by ear, talking back as they listen. This is for 
 
 *Must (2026-12-16, the author).* A project can be saved to a GitHub repository: a backup, and the way a project moves to another computer. This is the first part of section 13's git direction; it is not collaboration.
 
-- **Saving is a click.** Project › Save to GitHub. Nothing is committed or sent by itself. Each save is one commit of everything that changed, then a push.
+- **Saving is a click.** The save icon › Save to GitHub. Nothing is committed or sent by itself. Each save is one commit of everything that changed, then a push.
 - **Getting set up is part of it.** The app carries its own git, so nothing has to be installed. The user signs in to GitHub once per computer by typing a short code on GitHub's page. The first save asks where: the user's account or one of their organizations, a repository name, and private (the default) or public; the app makes the repository.
 - **The flag.** The top bar and the project list say where a project stands: with no repository, that this computer has the only copy; with one, whether GitHub is behind this computer (and by how many changes) or up to date; and when GitHub can't be reached, or has a save this computer lacks, that.
 - **Never overwrite.** A save is refused while a merge or other task runs, and while GitHub has a save this computer lacks.

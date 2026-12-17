@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ComponentProps, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
-import { AlertTriangle, Bot, ChevronDown, ChevronRight, Eye, GitPullRequestArrow, Loader2, MessageSquare } from 'lucide-react';
+import { AlertTriangle, Bot, Settings, ChevronDown, ChevronRight, Eye, GitPullRequestArrow, Loader2, MessageSquare } from 'lucide-react';
 import type { ProjectFileNode } from '@skai/shared';
 import { versionName, type ProjectState } from '@skai/shared';
 import { api } from '../api/client';
@@ -12,7 +12,7 @@ import { MergePage } from '../components/merge/MergePage';
 import { mergeClient } from '../components/merge/mergeClient';
 import { ChatDrawer, type ChatPrefill } from '../components/ChatDrawer';
 import { ProjectSettings } from '../components/ProjectSettings';
-import { OutputMenu, ProjectMenu } from '../components/ProjectActions';
+import { OutputMenu, SaveMenu } from '../components/ProjectActions';
 import { AgentsPanel } from '../components/AgentsPanel';
 import { JobsMenu } from '../components/Jobs';
 import { GitHubDialog, GitHubFlag, useNewerOnOpen } from '../components/GitHub';
@@ -138,7 +138,12 @@ export function ProjectScreen() {
             {p && <GitHubFlag pid={pid} onOpen={() => setGitHubOpen(true)} />}
             {p && <CostMeter project={p} onOpen={() => setSettingsOpen(true)} />}
             {p && <OutputMenu pid={pid} project={p} onOpenFile={openFile} onAskProducer={askProducer} />}
-            {p && <ProjectMenu pid={pid} project={p} onSettings={() => setSettingsOpen(true)} onGitHub={() => setGitHubOpen(true)} />}
+            {p && <SaveMenu pid={pid} project={p} onGitHub={() => setGitHubOpen(true)} />}
+            {p && (
+              <Button size="sm" variant="ghost" title="Project settings" aria-label="Project settings" onClick={() => setSettingsOpen(true)}>
+                <Settings size={15} />
+              </Button>
+            )}
           </>
         }
       >

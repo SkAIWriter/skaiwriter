@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
-import { BookImage, BookOpen, Tablet, Camera, Cloud, Copy, FileCheck, FileDown, Headphones, History, Loader2, PenLine, Settings, Sparkles } from 'lucide-react';
-import { moveUnsaved } from '../lib/drafts';
+import { BookImage, BookOpen, Tablet, Camera, Cloud, Copy, FileCheck, FileDown, Headphones, History, Loader2, Save, Sparkles } from 'lucide-react';
 import type { AuthorshipReport, ProjectState } from '@skai/shared';
 import { api } from '../api/client';
 import { BookAudioDialog } from './ReadAloud';
@@ -90,16 +89,15 @@ export function OutputMenu({ pid, project, onOpenFile, onAskProducer }: { pid: s
 }
 
 /** The project itself: its name, fields and budget, snapshots, and cloning. */
-export function ProjectMenu({ pid, project, onSettings, onGitHub }: { pid: string; project: ProjectState; onSettings: () => void; onGitHub: () => void }) {
-  const [open, setOpen] = useState<'rename' | 'snapshots' | 'clone' | null>(null);
+/** Keeping the project: snapshots, a clone, a copy on GitHub. */
+export function SaveMenu({ pid, project, onGitHub }: { pid: string; project: ProjectState; onGitHub: () => void }) {
+  const [open, setOpen] = useState<'snapshots' | 'clone' | null>(null);
   return (
     <>
       <Menu
-        title="Project"
-        icon={<Settings size={15} />}
+        title="Save"
+        icon={<Save size={15} />}
         items={[
-          { label: 'Rename…', description: 'The project’s name in the project list and the top bar', icon: <PenLine size={15} />, onSelect: () => setOpen('rename') },
-          { label: 'Settings', description: 'Required fields and the spending cap', icon: <Settings size={15} />, onSelect: onSettings },
           { label: 'Snapshots', description: 'Save the whole project, or go back to a saved state', icon: <History size={15} />, onSelect: () => setOpen('snapshots') },
           { label: 'Clone', description: 'A copy to try another direction', icon: <Copy size={15} />, onSelect: () => setOpen('clone') },
           { label: 'Save to GitHub…', description: 'A copy of the whole project on GitHub, saved when you click', icon: <Cloud size={15} />, onSelect: onGitHub },
@@ -107,7 +105,6 @@ export function ProjectMenu({ pid, project, onSettings, onGitHub }: { pid: strin
       />
       {open === 'snapshots' && <SnapshotsDialog pid={pid} project={project} onClose={() => setOpen(null)} />}
       {open === 'clone' && <CloneDialog pid={pid} onClose={() => setOpen(null)} />}
-      {open === 'rename' && <RenameDialog pid={pid} current={project.id.split('/').pop() ?? ''} workingTitle={project.meta.fields.workingTitle?.trim() ?? ''} onClose={() => setOpen(null)} />}
     </>
   );
 }
@@ -210,53 +207,6 @@ function SnapshotsDialog({ pid, project, onClose }: { pid: string; project: Proj
           );
         })}
       </ul>
-    </Dialog>
-  );
-}
-
-function RenameDialog({ pid, current, workingTitle, onClose }: { pid: string; current: string; workingTitle: string; onClose: () => void }) {
-  const navigate = useNavigate();
-  const qc = useQueryClient();
-  const [name, setName] = useState(current);
-  // Offered ticked when the title went with the old name, so the two don't drift apart unnoticed.
-  const [alsoTitle, setAlsoTitle] = useState(!workingTitle || workingTitle === current);
-  const titleWouldChange = name.trim() !== workingTitle;
-  const rename = useMutation({
-    mutationFn: () => api.rename(pid, name, alsoTitle && titleWouldChange),
-    onSuccess: async (res) => {
-      moveUnsaved(pid, res.pid);
-      await qc.invalidateQueries({ queryKey: ['workspace'] });
-      await qc.invalidateQueries({ queryKey: ['project', res.pid] });
-      onClose();
-      navigate(`/p/${res.pid}`, { replace: true });
-    },
-  });
-  const unchanged = !name.trim() || name.trim() === current;
-  return (
-    <Dialog
-      title="Rename this project"
-      onClose={onClose}
-      footer={
-        <>
-          <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" disabled={unchanged || rename.isPending} onClick={() => rename.mutate()}>
-            Rename
-          </Button>
-        </>
-      }
-    >
-      <p className="mb-3 text-sm text-muted">Renames the project’s folder. Versions, history and costs stay as they are.</p>
-      <TextField label="Name" value={name} onChange={setName} autoFocus />
-      {titleWouldChange && (
-        <label className="mt-3 flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={alsoTitle} onChange={(e) => setAlsoTitle(e.target.checked)} />
-          {workingTitle ? `Also change the working title (now “${workingTitle}”)` : 'Also use it as the working title'}
-        </label>
-      )}
-      <p className="mt-1 text-xs text-muted">The working title is what the book, its cover and the agents use. You can also change it in Settings.</p>
-      <div className="mt-3">
-        <ErrorNote error={rename.error} />
-      </div>
     </Dialog>
   );
 }

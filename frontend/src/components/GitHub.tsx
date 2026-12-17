@@ -362,7 +362,7 @@ function GetLatest({ pid, localWork, canGetLatest, reason, onDone }: { pid: stri
       <div className="space-y-2">
         <p>Done: this project is now GitHub's latest version.</p>
         <p className="text-muted">
-          This computer's own work is kept in the snapshot <span className="font-mono text-ink">{get.data.snapshot}</span> (Project › Snapshots).
+          This computer's own work is kept in the snapshot <span className="font-mono text-ink">{get.data.snapshot}</span> (the save icon › Snapshots).
         </p>
         <Button onClick={onDone}>Close</Button>
       </div>

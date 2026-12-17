@@ -104,7 +104,7 @@ Your projects are kept in `~/SkAIWriter/projects` (set `SKAIWRITER_PROJECTS_DIR`
 
 ## Saving to GitHub
 
-A project can be saved to a GitHub repository, as a backup and to move it to another computer. Open the project and click the flag in the top bar (it starts as "Your work is only on this computer"), or use **Project › Save to GitHub**. You sign in once by typing a short code on GitHub's page; the app carries its own git, so there's nothing to install. The first save asks where (your account or an organization), what to call the repository, and whether it is private (the default). After that, each save is one click; nothing is sent until you click.
+A project can be saved to a GitHub repository, as a backup and to move it to another computer. Open the project and click the flag in the top bar (it starts as "Your work is only on this computer"), or use **Save to GitHub** under the save icon. You sign in once by typing a short code on GitHub's page; the app carries its own git, so there's nothing to install. The first save asks where (your account or an organization), what to call the repository, and whether it is private (the default). After that, each save is one click; nothing is sent until you click.
 
 On another computer, **Open from GitHub** on the Projects screen brings it back, history and all.
 

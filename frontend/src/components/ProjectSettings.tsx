@@ -1,25 +1,43 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { ProjectFields } from '@skai/shared';
-import type { ProjectState } from '@skai/shared';
+import { useNavigate } from 'react-router';
+import { ArrowLeft } from 'lucide-react';
+import type { ProjectFields, ProjectState } from '@skai/shared';
 import { api } from '../api/client';
+import { moveUnsaved } from '../lib/drafts';
 import { FieldsForm } from './FieldsForm';
 import { Button, Dialog, ErrorNote, TextField, usd } from './ui';
 
+/** Everything about the project itself, in one place: its name, its fields, and its spending. */
 export function ProjectSettings({ pid, project, onClose }: { pid: string; project: ProjectState; onClose: () => void }) {
   const qc = useQueryClient();
+  const navigate = useNavigate();
+  const current = project.id.split('/').pop() ?? '';
+  const [name, setName] = useState(current);
   const [fields, setFields] = useState<ProjectFields>(project.meta.fields);
+  const workingTitle = fields.workingTitle?.trim() ?? '';
+  // Offered ticked when the title went with the old name, so the two don't drift apart unnoticed.
+  const [alsoTitle, setAlsoTitle] = useState(!workingTitle || workingTitle === current);
   const [alertUsd, setAlert] = useState(String(project.meta.budget.alertUsd));
   const [capUsd, setCap] = useState(String(project.meta.budget.capUsd));
   const alertN = Number(alertUsd);
   const capN = Number(capUsd);
-  const valid = Number.isFinite(alertN) && Number.isFinite(capN) && alertN >= 0 && capN >= 0;
+  const renamed = name.trim() !== '' && name.trim() !== current;
+  const titleWouldChange = renamed && name.trim() !== workingTitle;
+  const valid = Number.isFinite(alertN) && Number.isFinite(capN) && alertN >= 0 && capN >= 0 && name.trim() !== '';
 
   const save = useMutation({
-    mutationFn: () => api.saveFields(pid, fields, { alertUsd: alertN, capUsd: capN }),
-    onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ['project', pid] });
+    mutationFn: async () => {
+      await api.saveFields(pid, fields, { alertUsd: alertN, capUsd: capN });
+      // Last, because the project's address changes with its name.
+      return renamed ? api.rename(pid, name, alsoTitle && titleWouldChange) : null;
+    },
+    onSuccess: async (res) => {
+      if (res) moveUnsaved(pid, res.pid);
+      await qc.invalidateQueries({ queryKey: ['workspace'] });
+      await qc.invalidateQueries({ queryKey: ['project', res?.pid ?? pid] });
       onClose();
+      if (res) navigate(`/p/${res.pid}`, { replace: true });
     },
   });
 
@@ -29,15 +47,25 @@ export function ProjectSettings({ pid, project, onClose }: { pid: string; projec
       wide
       onClose={onClose}
       footer={
-        <>
-          <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" disabled={!valid || save.isPending} onClick={() => save.mutate()}>
-            Save
-          </Button>
-        </>
+        <Button variant="primary" disabled={!valid || save.isPending} onClick={() => save.mutate()}>
+          Save
+        </Button>
       }
     >
-      <h3 className="mb-2 text-sm font-semibold">Required fields</h3>
+      <button type="button" onClick={onClose} className="mb-4 inline-flex items-center gap-1 text-sm text-muted hover:text-ink">
+        <ArrowLeft size={15} /> Back
+      </button>
+
+      <h3 className="mb-2 text-sm font-semibold">Name</h3>
+      <TextField label="Project name" value={name} onChange={setName} hint="The project’s folder, and its name in the project list. Versions, history and costs stay as they are." />
+      {titleWouldChange && (
+        <label className="mt-2 flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={alsoTitle} onChange={(e) => setAlsoTitle(e.target.checked)} />
+          {workingTitle ? `Also change the working title (now “${workingTitle}”)` : 'Also use it as the working title'}
+        </label>
+      )}
+
+      <h3 className="mb-2 mt-6 text-sm font-semibold">Required fields</h3>
       <p className="mb-3 text-xs text-muted">The Producer can brainstorm and build sauce without these, but writes no prose until all are filled.</p>
       <FieldsForm fields={fields} onChange={setFields} extra={project.meta.extraRequiredFields} missing={project.missingFields.map((f) => f.key)} />
 
