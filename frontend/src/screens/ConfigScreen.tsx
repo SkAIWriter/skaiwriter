@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { useLocation, useNavigate } from 'react-router';
+import { ArrowLeft } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ConfigKey, ConfigUpdate } from '@skai/shared';
 import { PROVIDERS } from '../lib/providers';
@@ -7,6 +9,8 @@ import { TopBar } from '../components/TopBar';
 import { Badge, Button, ErrorNote, TextField } from '../components/ui';
 
 export function ConfigScreen() {
+  const navigate = useNavigate();
+  const location = useLocation();
   const qc = useQueryClient();
   const config = useQuery({ queryKey: ['config'], queryFn: api.config });
   const [draft, setDraft] = useState<ConfigUpdate>({});
@@ -27,6 +31,14 @@ export function ConfigScreen() {
         <span className="text-sm text-muted">/ Config</span>
       </TopBar>
       <main className="mx-auto w-full max-w-2xl flex-1 overflow-y-auto px-4 py-8">
+        <button
+          type="button"
+          // Back to where the author came from (a project, the project list); home when Config was opened directly.
+          onClick={() => (location.key === 'default' ? navigate('/') : navigate(-1))}
+          className="mb-4 inline-flex items-center gap-1 text-sm text-muted hover:text-ink"
+        >
+          <ArrowLeft size={15} /> Back
+        </button>
         <h1 className="text-xl font-semibold">Config</h1>
         <p className="mt-1 text-sm text-muted">
           Keys are saved to <code className="font-mono">.env</code> in the SkAIWriter folder, never inside a project. Leave a key
