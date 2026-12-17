@@ -114,6 +114,22 @@ On another computer, **Open from GitHub** on the Projects screen brings it back,
 - Your text goes to the AI providers whose keys you enter, and to GitHub only when you click Save to GitHub.
 - A project folder holds everything about the project: your chat messages, uploads, every version, and the record of model calls and costs. Think before sharing one.
 
+## Key SkAIWriter Terms
+
+- **Producer**: Your main contact, in the chat on the right. It talks things through with you, turns what you ask for into intents, and runs the team of agents.
+- **Intent**: One change you want, captured from a chat message, an edit you make, a file you upload or a note you speak. Intents wait for a merge; you can drop any of them first.
+- **Merge**: Merge your changes is where the team turns the waiting intents into the next version: it plans, updates the sauce, writes, reviews its own work, and shows you the result to approve or send back.
+- **Version**: One approved state of the whole work (v0001, v0002…). Every version is kept, with a record of what went into it and what it cost.
+- **Draft**: The text of the work itself, chapter by chapter. What you read and edit is the latest version’s draft.
+- **Sauce**: The facts and plan behind the work, kept apart from the prose: characters, places, timeline, style and the like. The agents write from it and check the draft against it.
+- **Agents**: The AI team. Drafters write, the composer combines several drafts into one, Continuity keeps the sauce and story straight, critics check voice and audience, the fact-checker checks real-world claims, the designer lays out PDFs, and the Maverick offers bold ideas. Agents, on the left, shows each one’s model and lets you coach it.
+- **Ask a character**: Interview a character from their own point of view: they know only what they would know at that point in the story.
+- **Output**: What you publish: a print-ready PDF, a cover, an ebook, audio, and the authorship report, which says which words came from you and which from AI.
+- **Spend cap**: The most a project may spend on AI. At the cap every model call stops until you raise it. It is under the gear icon.
+- **Snapshot**: A copy of the whole project, kept on this computer, that you can go back to. Under the save icon.
+- **Clone**: A separate copy of the project, to try another direction without touching the original. Under the save icon.
+- **Git and GitHub**: GitHub is a website that keeps copies of files; git is the tool it uses to record each saved state. Save to GitHub backs a project up and lets you work on it from another computer; Get the latest brings in a save made on another computer.
+
 ## For developers
 
 ```sh
