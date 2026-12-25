@@ -574,15 +574,8 @@ export interface ProjectOverview {
   words: number;
   /** Pictures in the latest version. */
   pictures: number;
-  /** Intents waiting for a merge. */
-  pendingIntents: number;
   /** When the author last added anything, or null. */
   lastWorkedAt: string | null;
-  /**
-   * What to do next: `start` (nothing done yet), `keep-talking` (chatted, nothing captured as an intent
-   * yet), `merge` (intents wait), or `edit-or-publish` (a draft, nothing waiting: edit more, or publish).
-   */
-  nextStep: 'start' | 'keep-talking' | 'merge' | 'edit-or-publish';
   outputs: {
     /** Finished PDF builds of the latest version. */
     pdfs: { profile: string; name: string; pages: number }[];

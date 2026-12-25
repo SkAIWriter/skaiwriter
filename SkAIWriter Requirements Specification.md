@@ -332,6 +332,7 @@ The top level offers two choices, Config or Choose project. Inside a project, th
 | Config ("AI keys", the key icon at the top right of every screen) | Entry of API keys. Other settings will be added later. |
 | Choose project | A project folder tree, with the options to add a folder or add a project. |
 | New project | A dialog asking for a few key fields, starting with target format. All may be left blank (section 3). |
+| Project home, where a project opens | From the top: the work's numbers (words, chapters, unmerged changes, spend); **Review and merge changes**, only when a merge exists or intents wait, saying which; **Ready to publish**, only when there is a version. With none of these, instructions to chat with the Producer to get started. Its account of the merge is the merge record's (section 10.4), so it never disagrees with the merge page. |
 | Project view: canvas (left) | The file tree for this project. The author can navigate to any file and view or edit it. Edits are tracked until the commit merge. |
 | Project view: chat (right) | Conversation with the Producer, through which the author can do everything in this document. Chat also tracks edits until the commit merge. |
 

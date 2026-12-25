@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import { AlertTriangle, Bot, House, Settings, ChevronDown, ChevronRight, Eye, GitPullRequestArrow, Loader2, MessageSquare } from 'lucide-react';
 import type { ProjectFileNode } from '@skai/shared';
-import { versionName, type ProjectState } from '@skai/shared';
+import type { ProjectState } from '@skai/shared';
 import { api } from '../api/client';
 import { TopBar } from '../components/TopBar';
 import { FileTree } from '../components/FileTree';
@@ -102,7 +102,6 @@ export function ProjectScreen() {
     setView(HOME_VIEW);
     if (!version) setChatOpen(true);
   }, [view, version, setChatOpen]);
-  const firstChapter = version && tree.data ? firstFile(tree.data, `output/${versionName(version)}/draft`) : null;
 
   const openFile = (path: string) => {
     const target = tree.data ? firstFile(tree.data, path) : null;
@@ -191,7 +190,6 @@ export function ProjectScreen() {
               chatOpen={chatOpen}
               onOpenChat={() => setChatOpen(true)}
               onOpenMerge={() => setView(MERGE_VIEW)}
-              onOpenDraft={firstChapter ? () => setView(firstChapter) : null}
               onOpenFile={openFile}
               onAskProducer={askProducer}
             />

@@ -1,20 +1,25 @@
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { BookOpen, CheckCircle2, Circle, FileArchive, FileDown, GitPullRequestArrow, MessageSquare, PenLine } from 'lucide-react';
-import { versionName, type ProjectOverview, type ProjectState } from '@skai/shared';
+import { CheckCircle2, Circle, FileArchive, GitPullRequestArrow, MessageSquare } from 'lucide-react';
+import { versionName, type MergeRecord, type ProjectState } from '@skai/shared';
 import { api } from '../api/client';
 import { ago } from '../lib/time';
+import { STATE_WORDS } from './merge/mergeWords';
 import { Button, ErrorNote, usd } from './ui';
 import { downloadPublished, useOutputs } from './ProjectActions';
 
-/** The project's home page: where the work stands, what has been made from it, and what it has cost. */
+/**
+ * The project's home page (spec §10): the work's numbers, then only what can be done now: merge,
+ * publish, or, when neither is possible, start with the Producer. What it says about the merge
+ * comes from the merge record alone: counting intents itself, it once offered to start a merge
+ * for changes a finished merge already held.
+ */
 export function ProjectHome({
   pid,
   project,
   chatOpen,
   onOpenChat,
   onOpenMerge,
-  onOpenDraft,
   onOpenFile,
   onAskProducer,
 }: {
@@ -23,19 +28,22 @@ export function ProjectHome({
   chatOpen: boolean;
   onOpenChat: () => void;
   onOpenMerge: () => void;
-  onOpenDraft: (() => void) | null;
   onOpenFile: (path: string) => void;
   onAskProducer: (text: string) => void;
 }) {
   const outputs = useOutputs({ pid, project, onOpenFile, onAskProducer });
-  // A new version, or new intents, change what this page shows.
-  const overview = useQuery({ queryKey: ['overview', pid, project.latestVersion, project.merge.waitingIntentIds.length], queryFn: () => api.overview(pid), refetchInterval: 30_000 });
+  const overview = useQuery({ queryKey: ['overview', pid, project.latestVersion], queryFn: () => api.overview(pid), refetchInterval: 30_000 });
   const o = overview.data;
   const name = project.id.split('/').pop() ?? '';
   const fields = project.meta.fields;
   const workingTitle = fields.workingTitle?.trim() ?? '';
   const showTitle = workingTitle !== '' && workingTitle.toLowerCase() !== name.trim().toLowerCase();
   const cost = project.cost;
+  const merge = project.merge;
+  const inMerge = merge.includedIntentIds.length;
+  const waiting = merge.waitingIntentIds.length;
+  const canMerge = merge.state !== 'not_merging';
+  const canPublish = project.latestVersion > 0;
   const spentShare = cost.capUsd > 0 ? Math.min(1, cost.totalUsd / cost.capUsd) : 0;
 
   return (
@@ -50,43 +58,10 @@ export function ProjectHome({
         </p>
       </header>
 
-      {project.merge.state === 'running' && (
-        <Banner tone="accent" action={<Button size="sm" onClick={onOpenMerge}>Watch it</Button>}>
-          A merge is running.
-        </Banner>
-      )}
-      {project.merge.needsAuthor && (
-        <Banner tone="warn" action={<Button size="sm" variant="primary" onClick={onOpenMerge}>Open the merge</Button>}>
-          A merge needs you.
-        </Banner>
-      )}
-
-      {o && (
-        <NextStep
-          step={o.nextStep}
-          waiting={o.pendingIntents}
-          hasDraft={project.latestVersion > 0}
-          chatOpen={chatOpen}
-          onOpenChat={onOpenChat}
-          onOpenMerge={onOpenMerge}
-          onOpenDraft={onOpenDraft}
-          onSeeOutputs={() => document.getElementById(OUTPUTS_ID)?.scrollIntoView({ behavior: 'smooth' })}
-        />
-      )}
-
-      <section className={`mt-8 grid grid-cols-2 gap-3 ${project.latestVersion ? 'lg:grid-cols-4' : ''}`}>
-        {project.latestVersion > 0 && (
-          <>
-            <Stat label="Words" value={o ? o.words.toLocaleString() : '…'} note={fields.targetLength ? `Target: ${fields.targetLength}` : undefined} />
-            <Stat label="Chapters" value={o ? String(o.chapters) : '…'} note={o && o.pictures > 0 ? `${o.pictures} picture${o.pictures === 1 ? '' : 's'}` : undefined} />
-          </>
-        )}
-        <Stat
-          label="Changes waiting"
-          value={o ? String(o.pendingIntents) : '…'}
-          note={o && o.pendingIntents > 0 ? undefined : 'Nothing waiting'}
-          action={o && o.pendingIntents > 0 ? <Button size="sm" onClick={onOpenMerge}><GitPullRequestArrow size={14} /> Merge</Button> : undefined}
-        />
+      <section className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label="Words" value={o ? o.words.toLocaleString() : '…'} note={fields.targetLength ? `Target: ${fields.targetLength}` : undefined} />
+        <Stat label="Chapters" value={o ? String(o.chapters) : '…'} note={o && o.pictures > 0 ? `${o.pictures} picture${o.pictures === 1 ? '' : 's'}` : undefined} />
+        <Stat label="Unmerged changes" value={String(inMerge + waiting)} note={inMerge ? `${inMerge} in the merge${waiting ? `, ${waiting} for the next` : ''}` : undefined} />
         <Stat label="Spent on AI" value={usd(cost.totalUsd)} note={`of a ${usd(cost.capUsd)} cap`}>
           <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-sunken">
             <div className={`h-full rounded-full ${cost.overCap ? 'bg-danger' : cost.overAlert ? 'bg-warn' : 'bg-accent'}`} style={{ width: `${spentShare * 100}%` }} />
@@ -94,16 +69,11 @@ export function ProjectHome({
         </Stat>
       </section>
 
-      {onOpenDraft && o?.nextStep !== 'edit-or-publish' && (
-        <div className="mt-4">
-          <Button variant="primary" onClick={onOpenDraft}>
-            <BookOpen size={15} /> Open the draft
-          </Button>
-        </div>
-      )}
+      {canMerge && <MergeBlock merge={merge} onOpenMerge={onOpenMerge} />}
+      {!canMerge && !canPublish && <GetStarted chatOpen={chatOpen} onOpenChat={onOpenChat} />}
 
-      {project.latestVersion > 0 && o && (
-        <section id={OUTPUTS_ID} className="mt-8 rounded-lg border border-line bg-surface p-5">
+      {canPublish && o && (
+        <section className="mt-8 rounded-lg border border-line bg-surface p-5">
           <div className="flex items-start gap-3">
             <div className="flex-1">
               <h2 className="font-semibold">Ready to publish</h2>
@@ -138,113 +108,47 @@ export function ProjectHome({
   );
 }
 
-const OUTPUTS_ID = 'project-outputs';
-
-/** What to do next, from nothing at all to a draft ready to publish. */
-function NextStep({
-  step,
-  waiting,
-  hasDraft,
-  chatOpen,
-  onOpenChat,
-  onOpenMerge,
-  onOpenDraft,
-  onSeeOutputs,
-}: {
-  step: ProjectOverview['nextStep'];
-  waiting: number;
-  hasDraft: boolean;
-  chatOpen: boolean;
-  onOpenChat: () => void;
-  onOpenMerge: () => void;
-  onOpenDraft: (() => void) | null;
-  onSeeOutputs: () => void;
-}) {
-  const chat = !chatOpen && (
-    <Button onClick={onOpenChat}>
-      <MessageSquare size={15} /> Open the Producer
-    </Button>
-  );
-  if (step === 'edit-or-publish') {
-    return (
-      <section className="mt-8">
-        <h2 className="text-lg font-semibold">Your draft is ready. What next?</h2>
-        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Choice icon={<PenLine size={20} />} title="Make more edits" text="Tell the Producer what to change, or edit the draft yourself. Your edits wait as changes until you merge them into the next version.">
-            {onOpenDraft && (
-              <Button variant="primary" onClick={onOpenDraft}>
-                <BookOpen size={15} /> Open the draft
-              </Button>
-            )}
-            {chat}
-          </Choice>
-          <Choice icon={<FileDown size={20} />} title="Publish" text="Make what you publish from this version: a print-ready PDF, a cover, an ebook, an audiobook.">
-            <Button variant="primary" onClick={onSeeOutputs}>
-              <FileDown size={15} /> Publish
-            </Button>
-          </Choice>
-        </div>
-      </section>
-    );
-  }
-  const s = {
-    start: { title: 'Start by talking to the Producer about what you want to work on.', text: 'Tell it your idea, who it is for, and anything you already have.' },
-    'keep-talking': {
-      title: 'Keep talking to the Producer about what you want to write.',
-      text: 'As it understands what you want, it captures it as intents: the changes a merge will make. Then you can merge them into a draft.',
-    },
-    merge: {
-      title: 'Next step: merge your changes into a draft.',
-      text: `${waiting === 1 ? '1 change is' : `${waiting} changes are`} waiting. Merge your changes turns them into ${hasDraft ? 'the next version of the draft' : 'a first draft'}. You can keep talking first; anything new joins the waiting changes.`,
-    },
-  }[step];
+/** The merge, in the merge page's own words, and the one button that opens it. */
+function MergeBlock({ merge, onOpenMerge }: { merge: MergeRecord; onOpenMerge: () => void }) {
+  const words = STATE_WORDS[merge.state](merge);
+  const now = merge.progress?.label ?? merge.reason?.text;
   return (
-    <section className="mt-8 rounded-lg border border-line bg-surface px-6 py-10 text-center">
-      {step === 'merge' ? <GitPullRequestArrow size={28} className="mx-auto text-accent" /> : <MessageSquare size={28} className="mx-auto text-accent" />}
-      <h2 className="mt-4 text-lg font-semibold">{s.title}</h2>
-      <p className="mx-auto mt-3 max-w-lg text-sm text-muted">{s.text}</p>
-      <div className="mt-6 flex justify-center gap-2">
-        {step === 'merge' && (
-          <Button variant="primary" onClick={onOpenMerge}>
-            <GitPullRequestArrow size={15} /> Merge your changes
-          </Button>
-        )}
-        {chat}
+    <section className={`mt-8 flex items-center gap-5 rounded-lg border p-5 ${merge.needsAuthor ? 'border-warn/40 bg-warn/10' : 'border-line bg-surface'}`}>
+      <div className="flex-1">
+        <h2 className="font-semibold">{words.title}</h2>
+        {now && <p className="mt-1 text-sm">{now}</p>}
+        <p className="mt-1 text-sm text-muted">{words.headline}</p>
       </div>
+      <Button variant="primary" className="shrink-0" onClick={onOpenMerge}>
+        <GitPullRequestArrow size={15} /> Review and merge changes
+      </Button>
     </section>
   );
 }
 
-function Choice({ icon, title, text, children }: { icon: ReactNode; title: string; text: string; children: ReactNode }) {
+/** Nothing to merge and nothing to publish: the work starts in the chat. */
+function GetStarted({ chatOpen, onOpenChat }: { chatOpen: boolean; onOpenChat: () => void }) {
   return (
-    <div className="flex flex-col rounded-lg border border-line bg-surface p-5">
-      <div className="flex items-center gap-2 text-accent">
-        {icon}
-        <h3 className="font-semibold text-ink">{title}</h3>
-      </div>
-      <p className="mt-2 flex-1 text-sm text-muted">{text}</p>
-      <div className="mt-4 flex flex-wrap gap-2">{children}</div>
-    </div>
+    <section className="mt-8 rounded-lg border border-line bg-surface px-6 py-10 text-center">
+      <MessageSquare size={28} className="mx-auto text-accent" />
+      <h2 className="mt-4 text-lg font-semibold">Chat with the Producer to get started</h2>
+      <p className="mx-auto mt-3 max-w-lg text-sm text-muted">
+        Tell it your idea, who it is for, and anything you already have. As it understands what you want, it captures the changes to make. Then you can merge them into a first draft here.
+      </p>
+      {!chatOpen && (
+        <Button variant="primary" className="mt-6" onClick={onOpenChat}>
+          <MessageSquare size={15} /> Open the Producer
+        </Button>
+      )}
+    </section>
   );
 }
 
-function Banner({ tone, action, children }: { tone: 'accent' | 'warn'; action: ReactNode; children: ReactNode }) {
-  return (
-    <div className={`mt-6 flex items-center gap-3 rounded-lg border px-4 py-3 text-sm ${tone === 'warn' ? 'border-warn/40 bg-warn/10' : 'border-accent/40 bg-accent/10'}`}>
-      <span className="flex-1 font-medium">{children}</span>
-      {action}
-    </div>
-  );
-}
-
-function Stat({ label, value, note, action, children }: { label: string; value: string; note?: string; action?: ReactNode; children?: ReactNode }) {
+function Stat({ label, value, note, children }: { label: string; value: string; note?: string; children?: ReactNode }) {
   return (
     <div className="rounded-lg border border-line bg-surface p-4">
       <div className="text-xs font-medium text-muted">{label}</div>
-      <div className="mt-1 flex items-center justify-between gap-2">
-        <span className="text-2xl font-semibold tabular-nums">{value}</span>
-        {action}
-      </div>
+      <div className="mt-1 text-2xl font-semibold tabular-nums">{value}</div>
       {note && <div className="mt-1 line-clamp-3 text-xs text-muted">{note}</div>}
       {children}
     </div>
