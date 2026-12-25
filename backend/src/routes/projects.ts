@@ -2,11 +2,11 @@ import { projectOverview } from '../projects/overview';
 import type { FastifyInstance } from 'fastify';
 import { projectLoader } from './projectLoader';
 import { z } from 'zod';
-import { MERGE_ACTIONS, MergeActionRequestSchema, MergeParametersSchema, missingRequiredFields, ProjectFieldsSchema, type MergeChangeText, type MergeEstimate, type MergeRecord, type ProjectOverview, type ProjectState } from '@skai/shared';
+import { MERGE_ACTIONS, MergeActionRequestSchema, MergeReviewPatchSchema, MergeParametersSchema, missingRequiredFields, ProjectFieldsSchema, type MergeChangeText, type MergeEstimate, type MergeRecord, type ProjectOverview, type ProjectState } from '@skai/shared';
 import type { Workspace } from '../projects/workspace';
 import { readCanvasFile, saveCanvasFile, uploadText } from '../projects/canvas';
 import { readChat, sendChat } from '../producer/chat';
-import { estimateAction, performMergeAction } from '../changesets/mergeControl';
+import { estimateAction, performMergeAction, saveReview } from '../changesets/mergeControl';
 import { currentMergeRecord, mergeChangeText } from '../changesets/mergeRecord';
 import { readPending, setIntentDropped } from '../changesets/service';
 import { projectState } from '../changesets/projectState';
@@ -77,6 +77,7 @@ export function registerProjectRoutes(app: FastifyInstance, workspace: Workspace
   /* "Merge your changes" (spec §10.4): the record, its actions, their likely cost, and a change to read. */
   app.get<P>('/api/projects/:pid/merge', async (req): Promise<MergeRecord> => currentMergeRecord(await store(req.params.pid)));
   app.post<P>('/api/projects/:pid/merge/action', async (req): Promise<MergeRecord> => performMergeAction(await store(req.params.pid), MergeActionRequestSchema.parse(req.body)));
+  app.put<P>('/api/projects/:pid/merge/review', async (req): Promise<MergeRecord> => saveReview(await store(req.params.pid), MergeReviewPatchSchema.parse(req.body)));
   app.post<P>('/api/projects/:pid/merge/estimate', async (req): Promise<MergeEstimate> => estimateAction(await store(req.params.pid), EstimateBody.parse(req.body)));
   app.get<P>('/api/projects/:pid/merge/change', async (req): Promise<MergeChangeText> => mergeChangeText(await store(req.params.pid), PathQuery.parse(req.query).path));
 

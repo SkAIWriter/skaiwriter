@@ -7,8 +7,8 @@ import { ReadAloud } from '../ReadAloud';
 import type { MergeClient } from './mergeClient';
 
 /** One proposed change, read in a dialog: what changed, how it was composed, and read aloud. Its text is fetched when opened. */
-export function ChangeDialog({ pid, client, change, onOpenFile, onClose }: { pid: string; client: MergeClient; change: MergeChange; onOpenFile: (path: string) => void; onClose: () => void }) {
-  const text = useQuery({ queryKey: ['merge-change', pid, change.path], queryFn: () => client.change(change.path) });
+export function ChangeDialog({ pid, mergeId, client, change, onOpenFile, onClose }: { pid: string; mergeId: string; client: MergeClient; change: MergeChange; onOpenFile: (path: string) => void; onClose: () => void }) {
+  const text = useQuery({ queryKey: ['merge-change', pid, mergeId, change.path], queryFn: () => client.change(change.path) });
   const full = text.data?.change;
   return (
     <Dialog title={`${change.kind === 'draft' ? 'Draft' : 'Sauce'} · ${change.name}${change.status === 'new' ? ' (new)' : ''}`} onClose={onClose} size="huge">
@@ -36,7 +36,7 @@ function EnsembleNote({ ensemble, onOpenFile }: { ensemble: EnsembleReport; onOp
       <summary className="cursor-pointer select-none text-xs text-muted hover:text-ink">
         How it was composed: {ensemble.candidates.length} drafts, combined by {ensemble.composer}
       </summary>
-      <p className="mt-2 text-xs text-muted">Read any candidate to compare, and say in "Merge again" which parts of one to use instead.</p>
+      <p className="mt-2 text-xs text-muted">Read any candidate to compare. To use parts of one instead, reject the change and say which.</p>
       <ul className="mt-2 space-y-1">
         {ensemble.candidates.map((c) => (
           <li key={c.agent} className="flex flex-wrap items-baseline gap-x-2">

@@ -5,8 +5,9 @@ import type { ProjectStore } from '../projects/projectStore';
 import { costSummary } from '../trace/tracer';
 import { mergeReport } from './mergeReport';
 import { actionsIn } from './mergeMoves';
-import { ChangeSetError, DEFAULT_PARAMETERS, mergeStateOf, readPending, waitingIntents } from './service';
-import { nameOf } from './review';
+import { passagesOf, unitsOf } from './passages';
+import { ChangeSetError, DEFAULT_PARAMETERS, hasResult, mergeStateOf, readPending, waitingIntents } from './service';
+import { decisionsOf, nameOf, reviewOutcome } from './review';
 
 /** The parameters the last merge started with, offered for the next. */
 export async function savedParameters(store: ProjectStore): Promise<MergeParameters> {
@@ -40,8 +41,6 @@ export async function mergeRecord(store: ProjectStore, cs: ChangeSet | null): Pr
             pictures: proposal.images.filter((i) => i.changed).length + proposal.plannedImages.length,
           },
           decisions: proposal.decisions.length,
-          recommendations: proposal.proposedFixes.length,
-          questions: proposal.questions.length,
           picturesUsd: proposal.plannedImagesUsd,
         }
       : null;
@@ -65,6 +64,7 @@ export async function mergeRecord(store: ProjectStore, cs: ChangeSet | null): Pr
               ...(share > 0 ? [`${share}% your wording`] : []),
             ],
             serves: c.intentIds.map((id) => intentSummary.get(id) ?? id),
+            units: unitsOf(c),
           };
         })
     : [];
@@ -90,10 +90,11 @@ export async function mergeRecord(store: ProjectStore, cs: ChangeSet | null): Pr
             pausing: merge.pauseRequested,
           }
         : null,
-    actions: actionsIn(state),
+    actions: actionsIn(state, hasResult(cs)),
     summary,
     account: approving && proposal ? proposal.summary : '',
     changes,
+    review: approving && cs && proposal && merge ? { mergeId: merge.id, decisions: decisionsOf(proposal), answers: merge.review, outcome: reviewOutcome(proposal, merge.review, cs.baseVersion) } : null,
     report: approving && cs && proposal && merge ? await mergeReport(store, cs, proposal, merge) : [],
     notice: cs?.notice ?? '',
     needsAuthor: state === 'approving' || (state === 'paused' && reason?.owner === 'author'),
@@ -110,5 +111,5 @@ export async function mergeChangeText(store: ProjectStore, path: string): Promis
   const proposal = (await readPending(store))?.proposal;
   const change = proposal?.fileChanges.find((c) => c.path === path);
   if (!proposal || !change) throw new ChangeSetError(`The merge has no change to ${path}`);
-  return { change, ensemble: proposal.ensembles.find((e) => e.path === path) ?? null };
+  return { change, passages: passagesOf(change), ensemble: proposal.ensembles.find((e) => e.path === path) ?? null };
 }

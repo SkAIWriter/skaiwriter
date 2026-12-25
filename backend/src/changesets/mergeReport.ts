@@ -1,11 +1,12 @@
 import { type ChangeSet, type Finding, type MergeRun, type Proposal, type ReportSection } from '@skai/shared';
+import { isOpen } from './review';
 import type { ProjectStore } from '../projects/projectStore';
 import { tracedCalls } from '../trace/tracer';
 
 /**
- * The notes under a finished merge's summary (spec §10.4): everything the agents found, made and
+ * The notes under a finished merge's summary (spec §10.4): what the agents settled, made and
  * consulted, organized in sections, each with a one-line gist, so the author can decide whether
- * to dig. Sections with nothing in them are left out. `kind` is an open list: the page renders
+ * to dig. Nothing here needs the author: whatever does is a decision in the review (`decisionsOf`). Sections with nothing in them are left out. `kind` is an open list: the page renders
  * any section as a title, its gist and its items, so a new kind needs no page change.
  */
 export async function mergeReport(store: ProjectStore, cs: ChangeSet, proposal: Proposal, merge: MergeRun): Promise<ReportSection[]> {
@@ -16,46 +17,23 @@ export async function mergeReport(store: ProjectStore, cs: ChangeSet, proposal: 
   const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
   add({
-    kind: 'questions',
-    title: 'Questions for you',
-    gist: `The Producer needs your call on ${plural(proposal.questions.length, 'thing')}. Answer in "Merge again", or in the chat.`,
-    needsAuthor: true,
-    items: proposal.questions.map((q, i) => ({ title: `Question ${i + 1}`, text: q.text })),
-  });
-
-  add({
-    kind: 'recommendations',
-    title: 'What the Producer still recommends',
-    gist: `${plural(proposal.proposedFixes.length, 'change')} not yet in the files${proposal.fixesLevel ? `, ${proposal.fixesLevel} at worst` : ''}. Accepting leaves them out; "Merge again" can make them.`,
-    needsAuthor: false,
-    items: proposal.proposedFixes.map((f, i) => ({ title: `Recommendation ${i + 1}`, text: f })),
-  });
-
-  add({
     kind: 'decisions',
     title: 'Choices the Producer made for you',
-    gist: `${plural(proposal.decisions.length, 'choice')} made under what you said or delegated. Each is in the files; to reverse one, say so in "Merge again".`,
+    gist: `${plural(proposal.decisions.length, 'choice')} made under what you said or delegated. Each is in the files. To reverse one, tell the Producer in the chat: it goes into the next merge.`,
     needsAuthor: false,
     items: proposal.decisions.map((d, i) => ({ title: `Choice ${i + 1}`, text: d })),
   });
 
   const findingItem = (f: Finding) => ({ title: `${f.agent}${f.severity === 'issue' && !f.resolved ? ' · serious' : ''}`, text: `${f.text}${f.ruling ? `\n\nRuling: ${f.ruling}` : ''}` });
-  const forYou = proposal.findings.filter((f) => !f.resolved && f.escalated);
-  const open = proposal.findings.filter((f) => !f.resolved && !f.escalated && f.severity !== 'info');
-  const settled = proposal.findings.filter((f) => f.resolved || (!f.escalated && f.severity === 'info'));
+  const answered = { question: 'asked you about it', fix: 'recommends its fix', decision: 'decided it' } as const;
+  const dealtWith = proposal.findings.filter((f) => isOpen(f) && f.settledBy);
+  const settled = proposal.findings.filter((f) => !isOpen(f));
   add({
-    kind: 'findings_for_you',
-    title: 'Sent to you by the checkers',
-    gist: `${plural(forYou.length, 'thing')} the agents may not change themselves: your voice, timeline clashes, facts only the AI vouches for, work that could not be applied.`,
-    needsAuthor: true,
-    items: forYou.map(findingItem),
-  });
-  add({
-    kind: 'findings_open',
-    title: 'Problems still open',
-    gist: `${plural(open.length, 'problem')} a checker raised that the writers did not fully fix in the rounds allowed.`,
+    kind: 'findings_dealt_with',
+    title: 'Problems the Producer dealt with',
+    gist: `${plural(dealtWith.length, 'problem')} a checker raised that the Producer decided itself, or put to you as a decision in the review.`,
     needsAuthor: false,
-    items: open.map(findingItem),
+    items: dealtWith.map((f) => ({ ...findingItem(f), text: `${findingItem(f).text}\n\nThe Producer ${answered[f.settledBy ?? 'decision']}.` })),
   });
   add({
     kind: 'findings_settled',
@@ -129,7 +107,7 @@ export async function mergeReport(store: ProjectStore, cs: ChangeSet, proposal: 
   if (cs.comments.length) {
     add({
       kind: 'requests',
-      title: 'What you asked for along the way',
+      title: 'What later rounds were asked to do',
       gist: `${plural(cs.comments.length, 'request')} that steered later rounds.`,
       needsAuthor: false,
       items: cs.comments.map((c) => ({ title: c.from === 'fixes' ? "The Producer's recommendations" : 'Your words', text: c.text })),

@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { BackgroundJob, ChangeSet, MergeChangeText, MergeEstimate, MergeRecord } from '@skai/shared';
+import type { BackgroundJob, ChangeSet, MergeChangeText, MergeEstimate, MergeRecord, MergeReviewPatch } from '@skai/shared';
 import { buildServer } from '../server';
 import { LlmConnectionError, LlmTruncatedError } from '../providers/llm/types';
 import { encodeProjectId } from '@skai/shared';
 import { readPending } from '../changesets/service';
 import { budgetReached } from '../changesets/mergeControl';
 import { ProjectStore } from '../projects/projectStore';
+import { withOpenFindings } from '../changesets/mergeBriefs';
 import { EXCLUDED_NOTE } from '../changesets/review';
 import { ALL_FIELDS, FakeProvider, ONE_ROUND, promptOf, tempWorkspace, waitForMerge, type Responder } from './helpers';
 
@@ -60,6 +61,18 @@ function use(r: Record<string, Responder>) {
   fake.provider = provider;
 }
 
+const TWO_ROUNDS = { ...ONE_ROUND, maxRounds: 2 };
+
+/** The first round recommends `fix`, so a second runs, answered by `next`; `provider` then holds that round's calls only. */
+function secondRound(fix: string, next: Record<string, Responder> = {}) {
+  use({
+    'producer_merge-summary': () => {
+      use(next);
+      return { summary: 'Done.', decisions: [], questions: [], proposedFixes: [fix], fixesLevel: 'major' };
+    },
+  });
+}
+
 async function setup(fields: Record<string, string> = ALL_FIELDS) {
   const t = tempWorkspace();
   cleanup = t.cleanup;
@@ -76,8 +89,11 @@ async function setup(fields: Record<string, string> = ALL_FIELDS) {
   };
   const record = async () => (await app.inject({ method: 'GET', url: `/api/projects/${pid}/merge` })).json<MergeRecord>();
   const changeSet = async () => (await app.inject({ method: 'GET', url: `/api/projects/${pid}/changeset` })).json<ChangeSet>();
+  /** Decide things in the review of the finished merge. */
+  const review = async (patch: Omit<MergeReviewPatch, 'mergeId'>, mergeId?: string) =>
+    app.inject({ method: 'PUT', url: `/api/projects/${pid}/merge/review`, payload: { mergeId: mergeId ?? (await record()).review?.mergeId ?? 'none', ...patch } });
   const start = (parameters: object = ONE_ROUND, extra: object = {}) => act({ action: 'start', parameters, ...extra });
-  return { app, pid, path, store, chat, act, record, changeSet, start };
+  return { app, pid, path, store, chat, act, record, changeSet, review, start };
 }
 
 describe('merge your changes (spec §10.4)', () => {
@@ -116,7 +132,7 @@ describe('merge your changes (spec §10.4)', () => {
     expect((await start()).statusCode).toBe(200);
     const approving = await record();
     expect(approving).toMatchObject({ state: 'approving', needsAuthor: true, includedIntentIds: [said.intents[0]?.id], waitingIntentIds: [] });
-    expect(approving.actions.map((a) => a.id)).toEqual(['accept', 'merge_again', 'abandon']);
+    expect(approving.actions.map((a) => a.id)).toEqual(['accept', 'abandon']);
     expect(approving.summary).toMatchObject({ rounds: 1, ended: 'Done after 1 round: no recommendations are left.', changes: { chapters: 1, sauceFiles: 1, pictures: 0 } });
     // The merge's own ten calls; the chat before it isn't part of it.
     expect(approving.summary?.costUsd).toBeCloseTo(10 * 0.014, 6);
@@ -195,18 +211,15 @@ describe('merge your changes (spec §10.4)', () => {
     expect(summary).toMatch(/## Questions raised\n\n- Should "every fish" read "every grown-up fish"\?/);
   });
 
-  it('runs again on the reviewed proposal with what the author adds, changing only what they ask', async () => {
-    const { chat, start, act, changeSet } = await setup();
-    await chat('Make Jane older');
-    await start();
+  it('runs a later round on the last proposal, changing only what was recommended', async () => {
+    const { chat, start, changeSet } = await setup();
     // The next round's agents return only what they change, and copy the prefixed path from the brief.
-    use({
+    secondRound('Make it the BBC radio.', {
       'continuity_sauce-update': () => ({ files: [], questions: [], notes: '', chapterPlan: [{ path: 'draft/chapter-01.md', change: 'edit', brief: 'BBC', intentIds: [] }] }),
       drafter_draft: () => ({ files: [{ path: 'draft/chapter-01.md', content: 'Jane remembered the war on the BBC.\n', intentIds: [], rewritesVerbatim: [] }], rebuttals: [], notes: '' }),
     });
-    // Merge again needs something to do.
-    expect((await act({ action: 'merge_again' })).statusCode).toBe(409);
-    await act({ action: 'merge_again', comments: 'Make it the BBC radio.', guidance: 'Keep it short.' });
+    await chat('Make Jane older');
+    await start(TWO_ROUNDS, { guidance: 'Keep it short.' });
 
     const rework = promptOf(provider.calls.find((c) => c.json?.name === 'continuity_sauce-update'));
     expect(rework).toContain('Make it the BBC radio.');
@@ -234,16 +247,16 @@ describe('merge your changes (spec §10.4)', () => {
   });
 
   it("gives a later round's writers the material Continuity already cached, with the sauce the round changed in their brief", async () => {
-    const { chat, start, act } = await setup();
-    await chat('Make Jane older');
-    await start();
-    // Round 1 changes most of sauce, so its writers have a material of their own.
-    const first = { plan: provider.calls.find((c) => c.json?.name === 'continuity_sauce-update'), draft: provider.calls.find((c) => c.json?.name === 'drafter_draft') };
-    expect(first.draft?.system[1]).not.toBe(first.plan?.system[1]);
-    use({
+    const { chat, start } = await setup();
+    secondRound('Make it the BBC radio.', {
       'continuity_sauce-update': () => ({ files: [{ path: 'characters/jane.md', content: `# Jane\n\n${JANE}\n- Jane listens to the BBC. {story · author · committed · fact}\n`, intentIds: [] }], questions: [], notes: '' }),
     });
-    await act({ action: 'merge_again', comments: 'Make it the BBC radio.' });
+    const round1 = provider;
+    await chat('Make Jane older');
+    await start(TWO_ROUNDS);
+    // Round 1 changes most of sauce, so its writers have a material of their own.
+    const first = { plan: round1.calls.find((c) => c.json?.name === 'continuity_sauce-update'), draft: round1.calls.find((c) => c.json?.name === 'drafter_draft') };
+    expect(first.draft?.system[1]).not.toBe(first.plan?.system[1]);
     const plan = provider.calls.find((c) => c.json?.name === 'continuity_sauce-update');
     const draft = provider.calls.find((c) => c.json?.name === 'drafter_draft');
     // Byte for byte the same segment, so the second call reads the cache the first wrote.
@@ -252,19 +265,6 @@ describe('merge your changes (spec §10.4)', () => {
     const brief = promptOf(draft);
     expect(brief).toContain('## Sauce files changed in this run (current versions; they replace the ones in the material)');
     expect(brief).toContain('Jane listens to the BBC.');
-  });
-
-  it("asks for the Producer's recommendations once, as a request beside the author's own words", async () => {
-    const { chat, start, act, changeSet, record } = await setup();
-    use({ 'producer_merge-summary': () => ({ summary: 'Done.', decisions: [], questions: [], proposedFixes: ['Say it was the BBC.'], fixesLevel: 'moderate' }) });
-    await chat('Make Jane older');
-    await start({ ...ONE_ROUND, stopAt: 'moderate' });
-    const recs = (await record()).report.find((s) => s.kind === 'recommendations');
-    expect(recs?.items.map((i) => i.text)).toEqual(['Say it was the BBC.']);
-    await act({ action: 'merge_again', comments: 'Keep the radio.', recommendations: true });
-    const cs = await changeSet();
-    expect(cs.comments.map((c) => c.from)).toEqual(['fixes', 'typed']);
-    expect(cs.comments[0]?.text).toContain('Say it was the BBC.');
   });
 
   it('runs rounds with the recommendations until they are minor, then waits or accepts by itself', async () => {
@@ -388,11 +388,12 @@ describe('merge your changes (spec §10.4)', () => {
   });
 
   it('leaves nothing behind when an accept is abandoned: unticked changes go back into the intents only when the version is saved', async () => {
-    const { store, chat, start, act, record } = await setup();
+    const { store, chat, start, act, record, review } = await setup();
     await chat('Make Jane older');
     await start();
     const save = vi.spyOn(ProjectStore.prototype, 'writeVersion').mockRejectedValueOnce(new Error('The disk is full'));
-    await act({ action: 'accept', excludedChanges: [{ path: 'draft/chapter-01.md', reason: 'Too gloomy' }] });
+    await review({ changes: { 'draft/chapter-01.md': { accept: false, reason: 'Too gloomy' } } });
+    await act({ action: 'accept' });
     save.mockRestore();
     const paused = await record();
     expect(paused).toMatchObject({ state: 'paused', reason: { code: 'failed' } });
@@ -457,8 +458,8 @@ describe('merge your changes (spec §10.4)', () => {
     await waitForMerge(path);
     expect((await record()).state).toBe('approving');
     // Seen in the real app (2026-12-06): the request outlived the round, and the next run paused at once.
-    await act({ action: 'merge_again', comments: 'Shorter.' });
-    expect((await record()).state).toBe('approving');
+    await act({ action: 'accept' });
+    expect(await record()).toMatchObject({ state: 'not_merging', notice: 'Saved as v0001.' });
   });
 
   it('pauses when a service keeps failing, says who must act, and resumes from the stage that failed', async () => {
@@ -548,11 +549,12 @@ describe('merge your changes (spec §10.4)', () => {
   });
 
   it('accepts with changes unticked: they go back into the intents with a note, and held-back sauce is not lost', async () => {
-    const { store, chat, start, act, record } = await setup();
+    const { store, chat, start, act, record, review } = await setup();
     use({ 'continuity_sauce-catchup': () => ({ files: [{ path: 'places/kitchen.md', content: '# Kitchen\n\n- The kitchen has a radio. {story · ai · committed · fact}\n' }], notes: '' }) });
     await chat('Make Jane older');
     await start();
-    await act({ action: 'accept', excludedChanges: [{ path: 'draft/chapter-01.md', reason: 'Too gloomy' }] });
+    await review({ changes: { 'draft/chapter-01.md': { accept: false, reason: 'Too gloomy' } } });
+    await act({ action: 'accept' });
     expect(await store.read('output/v0001/sauce/characters/jane.md')).toContain(JANE);
     expect(await store.exists('output/v0001/draft/chapter-01.md')).toBe(false);
     expect(await store.exists('output/v0001/sauce/places/kitchen.md')).toBe(false);
@@ -570,6 +572,114 @@ describe('merge your changes (spec §10.4)', () => {
     expect(await store.read(redo?.authorRef ?? 'missing')).toContain('Too gloomy');
     const archived = await store.listFiles('assistant/changesets/archive');
     expect(await store.read(archived[0] ?? 'missing')).toContain('"reason": "Too gloomy"');
+  });
+
+  it('reviews a changed chapter passage by passage: rejected ones keep the old words and come back as an intent', async () => {
+    const { app, pid, store, chat, start, act, record, review } = await setup();
+    await chat('Make Jane older');
+    await start();
+    await act({ action: 'accept' });
+    await store.writeAssistant('assistant/sauce/places/kitchen.md', '# Kitchen\n');
+    const old = await store.read('output/v0001/draft/chapter-01.md');
+    use({
+      'continuity_sauce-update': () => ({ files: [], questions: [], notes: '', chapterPlan: [{ path: 'chapter-01.md', change: 'edit', brief: 'More', intentIds: [] }] }),
+      drafter_draft: () => ({ files: [{ path: 'chapter-01.md', content: `Rain fell.\n\n${old}\nShe was sad.\n`, intentIds: [], rewritesVerbatim: [] }], rebuttals: [], notes: '' }),
+      'continuity_sauce-catchup': () => ({ files: [{ path: 'places/kitchen.md', content: '# Kitchen\n\n- It rained. {story · ai · committed · fact}\n' }], notes: '' }),
+    });
+    await chat('Add weather');
+    await start();
+    const change = (await record()).changes.find((c) => c.path === 'draft/chapter-01.md');
+    expect(change?.units).toEqual(['draft/chapter-01.md#0', 'draft/chapter-01.md#1']);
+    const text = (await app.inject({ method: 'GET', url: `/api/projects/${pid}/merge/change?path=draft/chapter-01.md` })).json<MergeChangeText>();
+    expect(text.passages.map((p) => p.kind)).toEqual(['change', 'same', 'change']);
+
+    expect((await review({ changes: { 'draft/chapter-01.md#1': { accept: false, reason: 'Say it, don\u2019t tell it' } } })).statusCode).toBe(200);
+    // Saved on the merge, so the author can leave and come back.
+    expect((await record()).review?.answers.changes).toEqual({ 'draft/chapter-01.md#1': { accept: false, reason: 'Say it, don\u2019t tell it' } });
+    expect((await record()).review?.outcome.join(' ')).toContain('1 rejected change goes back into your intents');
+    await act({ action: 'accept' });
+    expect(await store.read('output/v0002/draft/chapter-01.md')).toBe(`Rain fell.\n\n${old}`);
+    // Only a chapter the merge wrote takes sauce back with it; the intent asks for the correction instead.
+    expect(await store.read('output/v0002/sauce/places/kitchen.md')).toContain('It rained.');
+    const [redo] = (await record()).intents;
+    expect(redo?.summary).toBe('Redo a passage in chapter-01.md, rejected from the last merge');
+    expect(redo?.detail).toContain('> She was sad.');
+    expect(redo?.detail).not.toContain('Rain fell.');
+    expect(redo?.detail).toContain('Say it, don\u2019t tell it');
+    expect(redo?.detail).toContain('correct sauce to match the draft');
+  });
+
+  it('lists everything left open as decisions, and turns what the author decides into intents for the next merge', async () => {
+    const { store, chat, start, act, record, review } = await setup();
+    use({
+      audience_check: () => ({ findings: [{ severity: 'warning', text: 'The radio is never explained.' }, { severity: 'warning', text: 'The war comes too soon.' }], prior: [] }),
+      'producer_merge-summary': () => ({
+        summary: 'Done.',
+        decisions: [],
+        questions: [{ text: 'Which war?', intentIds: [], suggestion: 'Make it Vietnam.' }],
+        proposedFixes: ['Say it was the BBC.'],
+        fixesLevel: 'minor',
+      }),
+    });
+    await chat('Make Jane older');
+    await start();
+    const open = (await record()).review?.decisions ?? [];
+    // The write-up said nothing about the findings, so each is still there to decide.
+    expect(open.map((d) => d.text)).toEqual(expect.arrayContaining(['Which war?', 'Say it was the BBC.', 'The radio is never explained.', 'The war comes too soon.']));
+    const id = (text: string) => open.find((d) => d.text === text)?.id ?? 'missing';
+    expect((await review({ decisions: { [id('The war comes too soon.')]: { choice: 'suggested', text: '' } } })).statusCode).toBe(409);
+    expect((await review({ decisions: { [id('Which war?')]: { choice: 'tell', text: ' ' } } })).statusCode).toBe(409);
+    expect((await review({ decisions: { nothing: { choice: 'leave', text: '' } } })).statusCode).toBe(409);
+    expect((await review({ decisions: { [id('Which war?')]: { choice: 'leave', text: '' } } }, 'an-older-merge')).statusCode).toBe(409);
+    await review({ decisions: { [id('Which war?')]: { choice: 'suggested', text: '' }, [id('The war comes too soon.')]: { choice: 'tell', text: 'Move it to chapter 3.' } } });
+    await review({ decisions: { [id('Say it was the BBC.')]: { choice: 'leave', text: '' } } });
+    await act({ action: 'accept' });
+
+    const next = await record();
+    expect(await store.latestVersion()).toBe(1);
+    expect(next).toMatchObject({ state: 'configuring', review: null });
+    expect(next.intents.map((i) => i.summary)).toEqual(['Make it Vietnam.', 'Move it to chapter 3.']);
+    expect(next.intents[1]?.detail).toContain('The war comes too soon.');
+    expect(await store.read(next.intents[1]?.authorRef ?? 'missing')).toContain('Move it to chapter 3.');
+    // Once it is over there is nothing left to review.
+    expect((await review({ decisions: {} }, 'x')).statusCode).toBe(409);
+  });
+
+  it('does not ask twice about a finding the write-up covers, and does not believe a claim it cannot back', () => {
+    const finding = (text: string) => ({ agent: 'voice', severity: 'warning' as const, text, resolved: false, escalated: true });
+    const out = {
+      decisions: ['Kept your line.'],
+      questions: [],
+      proposedFixes: [],
+      openFindings: [
+        { finding: 1, settledBy: 'decision' as const, suggestion: '' },
+        { finding: 2, settledBy: 'fix' as const, suggestion: 'Cut it.' },
+      ],
+    };
+    const [covered, unbacked, unmentioned] = withOpenFindings([finding('a'), finding('b'), finding('c')], out);
+    expect(covered?.settledBy).toBe('decision');
+    expect(unbacked).toMatchObject({ suggestion: 'Cut it.' });
+    expect(unbacked?.settledBy).toBeUndefined();
+    expect(unmentioned?.settledBy).toBeUndefined();
+  });
+
+  it('takes the last finished round of a merge that stopped in a later one', async () => {
+    const { store, chat, start, act, record } = await setup();
+    secondRound('Make it the BBC radio.', {
+      'continuity_sauce-update': () => {
+        throw Object.assign(new Error('Your credit balance is too low to access the API.'), { status: 400 });
+      },
+    });
+    await chat('Make Jane older');
+    await start(TWO_ROUNDS);
+    const paused = await record();
+    expect(paused).toMatchObject({ state: 'paused', reason: { code: 'service' } });
+    expect(paused.actions.map((a) => a.id)).toEqual(['resume', 'take_result', 'abandon']);
+    await act({ action: 'take_result' });
+    expect((await readPending(store))?.comments).toEqual([]);
+    expect(await record()).toMatchObject({ state: 'approving', summary: { rounds: 1, ended: 'Stopped in round 2; this is the result of round 1.' } });
+    await act({ action: 'accept' });
+    expect(await store.read('output/v0001/draft/chapter-01.md')).toContain('kitchen radio');
   });
 
   it('finishes a commit that stopped after the version was saved, instead of refusing it (review fault 2)', async () => {
@@ -842,7 +952,6 @@ describe('merge your changes (spec §10.4)', () => {
     const { store, chat, start, act, record } = await setup();
     await chat('Make Jane older');
     await start();
-    await act({ action: 'merge_again', comments: 'Shorter, please.' });
     await act({ action: 'abandon' });
     const back = await record();
     expect(back).toMatchObject({ state: 'configuring', summary: null, changes: [] });
@@ -903,7 +1012,7 @@ describe('merge your changes (spec §10.4)', () => {
 
     await act({ action: 'accept' });
     expect((await readPending(store))?.intents.map((i) => i.id)).toEqual([lateId]);
-    expect((await record()).notice).toBe('Saved as v0001. Intents that were not in that merge wait for the next.');
+    expect((await record()).notice).toBe('Saved as v0001. Your intents for the next merge are waiting.');
   });
 
   it('cancels a running merge from the Tasks menu the same as abandoning it: nothing is proposed and the intents stay', async () => {

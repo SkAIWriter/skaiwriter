@@ -19,6 +19,8 @@ interface Move {
   from: MergeState;
   on: MergeTrigger;
   to: MergeState | 'idle';
+  /** Offered only when the merge has finished a round, so there is a result to take. */
+  needsResult?: true;
 }
 
 export const MERGE_MOVES: readonly Move[] = [
@@ -28,10 +30,10 @@ export const MERGE_MOVES: readonly Move[] = [
   { from: 'running', on: 'pause', to: 'running' },
   { from: 'running', on: 'abandon', to: 'idle' },
   { from: 'paused', on: 'resume', to: 'running' },
+  { from: 'paused', on: 'take_result', to: 'approving', needsResult: true },
   { from: 'paused', on: 'abandon', to: 'idle' },
   // Accepting runs the last stage (making planned pictures, saving the version), which can pause like any other.
   { from: 'approving', on: 'accept', to: 'running' },
-  { from: 'approving', on: 'merge_again', to: 'running' },
   { from: 'approving', on: 'abandon', to: 'idle' },
   // What the engine reports.
   { from: 'running', on: 'paused', to: 'paused' },
@@ -50,13 +52,14 @@ const ACTIONS: Record<MergeActionId, Omit<MergeAction, 'id'>> = {
   // A merge paused at its budget goes on only with a bigger one, so resuming can change the parameters.
   resume: { inputs: ['parameters'], asksFirst: false, costs: true },
   abandon: { inputs: [], asksFirst: true, costs: false },
+  // The round in progress is lost, so it asks.
+  take_result: { inputs: [], asksFirst: true, costs: false },
   // Accepting makes the planned pictures, which costs money.
-  accept: { inputs: ['excluded_changes'], asksFirst: false, costs: true },
-  merge_again: { inputs: ['comments', 'recommendations', 'parameters', 'guidance'], asksFirst: false, costs: true },
+  accept: { inputs: ['review'], asksFirst: false, costs: true },
 };
 
 /** The order actions are offered in, most useful first. */
-const OFFER_ORDER: readonly MergeActionId[] = ['start', 'resume', 'accept', 'merge_again', 'pause', 'abandon'];
+const OFFER_ORDER: readonly MergeActionId[] = ['start', 'resume', 'accept', 'take_result', 'pause', 'abandon'];
 
 /** Not merging or Configuring, by whether intents wait. */
 export function settle(to: MergeState | 'idle', intentsWaiting: boolean): MergeState {
@@ -71,8 +74,8 @@ export function move(from: MergeState, on: MergeTrigger, intentsWaiting: boolean
   return settle(row.to, intentsWaiting);
 }
 
-/** What the author may do in a state, most useful first. */
-export function actionsIn(state: MergeState): MergeAction[] {
-  const offered = new Set(MERGE_MOVES.filter((m) => m.from === state).map((m) => m.on));
+/** What the author may do in a state, most useful first. `hasResult`: the merge has finished a round. */
+export function actionsIn(state: MergeState, hasResult = true): MergeAction[] {
+  const offered = new Set(MERGE_MOVES.filter((m) => m.from === state && (hasResult || !m.needsResult)).map((m) => m.on));
   return OFFER_ORDER.filter((id) => offered.has(id)).map((id) => ({ id, ...ACTIONS[id] }));
 }

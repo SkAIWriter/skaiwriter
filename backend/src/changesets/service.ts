@@ -49,6 +49,11 @@ export function waitingIntents(cs: ChangeSet): Intent[] {
   return active.filter((i) => !covered.has(i.id));
 }
 
+/** The merge has a finished round whose result the author could take, even if a later round stopped. */
+export function hasResult(cs: ChangeSet | null): boolean {
+  return !!cs?.proposal && cs.merge?.phase === 'merging';
+}
+
 /** The merge's rounds are over and it waits for approval. */
 export function roundsEnded(cs: ChangeSet): boolean {
   return !!cs.merge && cs.merge.phase === 'merging' && cs.merge.ended !== '' && !!cs.proposal;
@@ -98,6 +103,7 @@ export async function readPending(store: ProjectStore): Promise<ChangeSet | null
         traceIds: cs.proposal.traceId ? [cs.proposal.traceId] : [],
         excluded: [],
         excludedRef: '',
+        review: { changes: {}, decisions: {} },
       };
       healed = true;
     }
@@ -245,7 +251,7 @@ export async function acceptable(store: ProjectStore): Promise<ChangeSet & { pro
   if (!cs?.proposal) throw new ChangeSetError('There is no proposal to accept. Run a merge first.');
   const latest = await store.latestVersion();
   if (latest !== cs.baseVersion && (await savedAs(store, cs)) === null) {
-    throw new ChangeSetError(`The draft moved from v${cs.baseVersion} to v${latest} since this merge (a snapshot was restored). Merge again, or abandon it.`);
+    throw new ChangeSetError(`The draft moved from v${cs.baseVersion} to v${latest} since this merge (a snapshot was restored). Abandon this merge and start a new one.`);
   }
   return { ...cs, proposal: cs.proposal };
 }

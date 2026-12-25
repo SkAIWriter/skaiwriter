@@ -67,7 +67,9 @@ import {
   SauceUpdateOut,
   SauceWriteOut,
   SummaryOut,
+  withOpenFindings,
 } from './mergeBriefs';
+import { isOpen } from './review';
 
 const log = createLogger('MergeRun');
 
@@ -148,7 +150,7 @@ const WorkSchema = z.object({
   runPath: z.string(),
   traceId: z.string(),
   baseVersion: z.number().int(),
-  /** The reviewed proposal's files this round starts from (a later round, or merge again). */
+  /** The reviewed proposal's files this round starts from (a later round). */
   previous: z.array(FileChangeSchema),
   done: z.array(z.string()),
   /** Saved model calls by key, so a stage run again pays only for what didn't finish. */
@@ -1165,6 +1167,7 @@ export async function runRound(store: ProjectStore, ctl: RoundControl): Promise<
             'A checker finding with a clear fix that the files already reflect is a decision. One the files do not yet reflect goes under proposedFixes, never under decisions: the author must be able to tell what accepting will commit.',
             "Recommend only what the proposal's files do not already do: read the file a fix concerns before you recommend it, and leave out anything it already says.",
             `Keep as questions only what truly needs the author, at most ${MAX_QUESTIONS}. Never ask again what the author passed over in chat; decide it.`,
+            'Account for every finding marked open in openFindings. Put each thing the author must decide in one place only, even when several checkers raised it.',
             'Every choice is a proposal the author approves at review, so decide boldly.',
           ].join(' '),
           `## Standing authorizations\n\n${authorizations.trim() || '(none)'}`,
@@ -1184,7 +1187,7 @@ export async function runRound(store: ProjectStore, ctl: RoundControl): Promise<
             'Their notes describe the chapters and sauce as they were then; later rounds may already have done what they suggest. Check the files before acting on them.',
           ),
           s.sauceFromDraft.length ? `## Sauce updated to match the final draft\n\n${s.sauceFromDraft.join(', ')}` : '',
-          `## Findings\n\n${findings.map((f) => `- [${f.agent}, ${f.severity}${f.resolved ? ', resolved' : ''}${f.escalated ? ', for the author' : ''}] ${f.text}${f.ruling ? ` (ruling: ${f.ruling})` : ''}`).join('\n') || '(none)'}`,
+          `## Findings\n\n${findings.map((f, i) => `${i + 1}. [${f.agent}, ${f.severity}${f.resolved ? ', resolved' : ''}${isOpen(f) ? ', open' : ''}${f.escalated ? ', for the author' : ''}] ${f.text}${f.ruling ? ` (ruling: ${f.ruling})` : ''}`).join('\n') || '(none)'}`,
           `## Questions raised\n\n${questions.map((q) => `- ${q.text}`).join('\n') || '(none)'}`,
           // To tell a round that made what it was asked and found new things from one going in circles.
           asked.length ? `## Fixes this round was asked to make\n\nThe last round's recommendations. Check each against the files; count under repeated the ones you recommend again.\n\n${asked.join('\n\n')}` : '',
@@ -1201,9 +1204,9 @@ export async function runRound(store: ProjectStore, ctl: RoundControl): Promise<
       createdAt: new Date().toISOString(),
       summary: out.summary,
       fileChanges,
-      findings,
+      findings: withOpenFindings(findings, out),
       deferredIntentIds: s.deferred.map((d) => d.intentId),
-      questions: out.questions.map((q) => ({ text: q.text, intentIds: keepIds(q.intentIds) })),
+      questions: out.questions.map((q) => ({ text: q.text, intentIds: keepIds(q.intentIds), ...(q.suggestion.trim() ? { suggestion: q.suggestion.trim() } : {}) })),
       decisions: out.decisions,
       proposedFixes: out.proposedFixes,
       fixesLevel: out.proposedFixes.length ? out.fixesLevel : 'none',

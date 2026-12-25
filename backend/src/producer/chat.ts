@@ -421,7 +421,7 @@ function mergeBrief(cs: ChangeSet | null, projectId: string): string {
   if (!merge) return `${head}No merge exists. The author starts one from "Merge your changes", choosing the intents and its settings.`;
   const locked = `It took these intents: ${merge.intentIds.join(', ')}. Anything new you capture waits for the next merge; changing or dropping one of these restarts it.`;
   if (state === 'running') return `${head}A merge is running. ${locked} Leave requestMerge false.`;
-  if (state === 'approving') return `${head}A merge has finished and waits for the author to accept it, merge again or abandon it, on "Merge your changes". ${locked}`;
+  if (state === 'approving') return `${head}A merge has finished and waits for the author on "Merge your changes", to review its changes and open decisions and accept it, or to abandon it. ${locked}`;
   if (merge.pause?.code === 'producer_decision') {
     return `${head}You paused the merge after its plan, before any drafting, to ask the author:\n\n> ${merge.pause.text}\n\n${locked} When the author settles it in this message, put their answer in mergeAnswer as guidance for the merge's agents, set resume, and tell them the merge goes on. If they are still deciding, help them and leave mergeAnswer empty.`;
   }

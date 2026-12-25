@@ -123,7 +123,9 @@ const replies = {
   'producer_merge-summary': () => ({
     summary: 'I added **Sherry** and the fusion furnace premise to sauce, and drafted chapter 1 with her sunburn.\n\nOne decision for you: which beach.',
     decisions: ['Sherry takes the early bus, so the beach is a public one near the city.'],
-    questions: [{ text: 'Which beach should it be?', intentIds: [] }],
+    questions: [{ text: 'Which beach should it be?', intentIds: [], suggestion: 'Name it as a public beach near the city.' }],
+    proposedFixes: ['Say what time Sherry leaves the beach, so the evening scene follows.'],
+    fixesLevel: 'minor',
   }),
 };
 

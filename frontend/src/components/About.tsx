@@ -44,7 +44,7 @@ const STEPS: { title: string; text: string }[] = [
   { title: 'Start a project', text: 'Add a project on the Projects screen, or open an example to see a finished one.' },
   { title: 'Talk to the Producer', text: 'In the chat on the right, say what you want: an idea, a change, a rule to follow. The Producer turns it into changes waiting to be made.' },
   { title: 'Edit directly', text: 'Open any file on the left and edit it. Your edits wait with the rest.' },
-  { title: 'Merge your changes', text: 'When you are ready, the team writes and checks the work. You see what changed and what it cost, then approve it or send it back. Each approval is a new version.' },
+  { title: 'Merge your changes', text: 'When you are ready, the team writes and checks the work. You see what it cost, accept or reject each change, and decide what is still open. Each time you save is a new version.' },
   { title: 'Publish', text: 'From the Publish menu, build a print-ready PDF, a cover and an ebook, or download everything in one zip file.' },
 ];
 

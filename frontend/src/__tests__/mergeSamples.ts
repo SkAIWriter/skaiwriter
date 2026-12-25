@@ -17,8 +17,7 @@ const ACTIONS: Record<MergeState, MergeAction[]> = {
     { id: 'abandon', inputs: [], asksFirst: true, costs: false },
   ],
   approving: [
-    { id: 'accept', inputs: ['excluded_changes'], asksFirst: false, costs: true },
-    { id: 'merge_again', inputs: ['comments', 'recommendations', 'parameters', 'guidance'], asksFirst: false, costs: true },
+    { id: 'accept', inputs: ['review'], asksFirst: false, costs: true },
     { id: 'abandon', inputs: [], asksFirst: true, costs: false },
   ],
 };
@@ -52,6 +51,7 @@ function base(state: MergeState): MergeRecord {
     summary: null,
     account: '',
     changes: [],
+    review: null,
     report: [],
     notice: '',
     needsAuthor: false,
@@ -104,6 +104,12 @@ export const PAUSED: Record<string, MergeRecord> = Object.fromEntries(
   }),
 );
 
+/** Stopped in a later round: the round before it finished, so its result can be taken. */
+export const PAUSED_WITH_RESULT: MergeRecord = {
+  ...(PAUSED.service as MergeRecord),
+  actions: ACTIONS.paused.flatMap((a) => (a.id === 'abandon' ? [{ id: 'take_result' as const, inputs: [], asksFirst: true, costs: false }, a] : [a])),
+};
+
 export const APPROVING: MergeRecord = {
   ...base('approving'),
   intents: twoIntents,
@@ -117,18 +123,24 @@ export const APPROVING: MergeRecord = {
     errors: ['Paused: The connection to a model service kept dropping, even after a retry.'],
     changes: { chapters: 1, sauceFiles: 2, pictures: 0 },
     decisions: 1,
-    recommendations: 1,
-    questions: 1,
     picturesUsd: 0,
   },
   account: 'Jane is now **62**; chapter 1 shows her memory of the war.',
   changes: [
-    { path: 'draft/chapter-01.md', kind: 'draft', name: 'chapter-01.md', status: 'changed', notes: ['composed from 4 drafts'], serves: ['Make Jane ten years older'] },
-    { path: 'sauce/characters/jane.md', kind: 'sauce', name: 'characters/jane.md', status: 'new', notes: [], serves: ['Make Jane ten years older'] },
+    { path: 'draft/chapter-01.md', kind: 'draft', name: 'chapter-01.md', status: 'changed', notes: ['composed from 4 drafts'], serves: ['Make Jane ten years older'], units: ['draft/chapter-01.md#0', 'draft/chapter-01.md#1'] },
+    { path: 'sauce/characters/jane.md', kind: 'sauce', name: 'characters/jane.md', status: 'new', notes: [], serves: ['Make Jane ten years older'], units: ['sauce/characters/jane.md'] },
   ],
+  review: {
+    mergeId: 'm1',
+    decisions: [
+      { id: 'question-0', from: 'Producer', text: 'Which beach?', suggestion: 'Use the public beach.' },
+      { id: 'finding-2', from: 'audience', text: 'The war comes too soon.', suggestion: '' },
+    ],
+    answers: { changes: {}, decisions: {} },
+    outcome: ['3 of 3 changes go into v0004, none of them looked at yet.'],
+  },
   report: [
-    { kind: 'questions', title: 'Questions for you', gist: 'The Producer needs your call on 1 thing.', needsAuthor: true, items: [{ title: 'Question 1', text: 'Which beach?' }] },
-    { kind: 'recommendations', title: 'What the Producer still recommends', gist: '1 change not yet in the files, minor at worst.', needsAuthor: false, items: [{ title: 'Recommendation 1', text: 'Say it was the BBC.' }] },
+    { kind: 'decisions', title: 'Choices made for you', gist: '1 choice under what you delegated.', needsAuthor: false, items: [{ title: 'Choice 1', text: 'It is the BBC.' }] },
     // A kind the page has never seen renders like any other.
     { kind: 'sensitivity_read', title: 'A sensitivity read', gist: 'Nothing to change.', needsAuthor: false, items: [{ title: 'Reader', text: 'All fine.', link: 'https://example.com/guide' }] },
   ],
@@ -140,5 +152,6 @@ export const ALL_SAMPLES: [string, MergeRecord][] = [
   ['configuring', CONFIGURING],
   ['running', RUNNING],
   ...Object.entries(PAUSED).map(([code, r]): [string, MergeRecord] => [`paused: ${code}`, r]),
+  ['paused: with a finished round to take', PAUSED_WITH_RESULT],
   ['approving', APPROVING],
 ];

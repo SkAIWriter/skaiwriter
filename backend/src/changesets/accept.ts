@@ -7,7 +7,9 @@ import type { ProjectStore } from '../projects/projectStore';
 import { generateImage, perImageUsd } from '../producer/images';
 import { imageModel, imageModels } from '../providers/image';
 import { ProviderNotConfiguredError } from '../providers/llm/types';
-import { excludeChanges } from './review';
+import { loadAuthorCorpus } from '../sauce/authorVoice';
+import { overlapPercent } from '../sauce/overlap';
+import { decisionIntents, excludeChanges } from './review';
 import { acceptable, commitProposal, proposedDraft } from './service';
 
 const log = createLogger('Accept');
@@ -40,8 +42,9 @@ export async function acceptStage(store: ProjectStore, between: () => Promise<vo
     await makePlanned(store, todo, model, between);
   }
   const now = await accepted(store);
-  if (cs.proposal.plannedImages.length) {
-    // The pictures exist now: the proposal shows them like any other, and commits them.
+  if (cs.proposal.plannedImages.length || cs.merge?.excluded.length) {
+    // The pictures exist now: the proposal shows them like any other, and commits them. Rejected
+    // text can also take a picture out of the draft, or keep one in that the merge had removed.
     now.proposal.images = (await proposalImages(store, await proposedDraft(store, now), now.baseVersion)).images;
     now.proposal.plannedImages = [];
   }
@@ -52,13 +55,24 @@ export async function acceptStage(store: ProjectStore, between: () => Promise<vo
 }
 
 /**
- * The proposal as the author accepted it: without the changes they unticked, which go back into
- * the intents with a note (spec §10.4). Worked out from the saved merge each time and saved only
+ * The proposal as the author accepted it: without the changes they rejected, which go back into
+ * the intents with a note, and with what they decided as intents for the next merge (spec §10.4). Worked out from the saved merge each time and saved only
  * with the version, so an accept that is abandoned leaves the proposal and intents as they were.
  */
 async function accepted(store: ProjectStore): Promise<Awaited<ReturnType<typeof acceptable>>> {
   const cs = await acceptable(store);
-  if (cs.merge?.excluded.length) excludeChanges(cs, cs.merge.excluded, cs.merge.excludedRef);
+  const merge = cs.merge;
+  if (!merge) return cs;
+  const asked = decisionIntents(cs.proposal, merge.review, merge.excludedRef);
+  excludeChanges(cs, merge.excluded, merge.excludedRef);
+  cs.intents.push(...asked);
+  // A chapter kept in part is not the text its share of the author's wording was measured on.
+  const inPart = new Set(merge.excluded.filter((e) => e.passages.length).map((e) => e.path));
+  if (inPart.size) {
+    const corpus = await loadAuthorCorpus(store, cs.intents);
+    const text = new Map(cs.proposal.fileChanges.map((c) => [c.path, c.after]));
+    cs.proposal.authorShare = cs.proposal.authorShare.map((a) => (inPart.has(a.path) ? { ...a, percent: overlapPercent(text.get(a.path) ?? '', corpus.texts) } : a));
+  }
   return cs;
 }
 

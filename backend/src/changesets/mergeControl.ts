@@ -9,13 +9,13 @@ import {
   type MergeEstimate,
   type MergeParameters,
   type MergeRecord,
+  type MergeReviewPatch,
   type MergeRun,
   type Proposal,
 } from '@skai/shared';
 import { BudgetExceededError } from '../agents/runner';
 import { MergePauseSignal, pauseFor } from './mergePause';
 import { createLogger } from '../logger';
-import { MERGE_PARAMETERS } from '../projects/folders';
 import { JobCancelledError, currentJob, runningJob, startJob } from '../projects/jobs';
 import type { ProjectStore } from '../projects/projectStore';
 import { costSummary } from '../trace/tracer';
@@ -24,8 +24,10 @@ import { forgetPlan, runRound } from './merge';
 import { estimateMerge } from './mergeEstimate';
 import { move } from './mergeMoves';
 import { mergeRecord, savedParameters } from './mergeRecord';
-import { ExclusionError, nameOf } from './review';
-import { acceptable, ChangeSetError, ensurePending, fixesRequest, mergeStateOf, putAwayMerge, readPending, updatePending, waitingIntents, withPending, writePending } from './service';
+import { unitsOf } from './passages';
+import { decisionsOf, exclusionsOf, nameOf, reviewText } from './review';
+import { MERGE_PARAMETERS, MERGE_WORK } from '../projects/folders';
+import { acceptable, ChangeSetError, ensurePending, fixesRequest, hasResult, mergeStateOf, putAwayMerge, readPending, updatePending, waitingIntents, withPending, writePending } from './service';
 
 const log = createLogger('Merge');
 
@@ -42,7 +44,7 @@ export async function performMergeAction(store: ProjectStore, req: MergeActionRe
     const from = mergeStateOf(cs, store.projectId);
     // The table decides; this throws for a move it doesn't have (e.g. resuming a merge that isn't paused).
     move(from, req.action, !!cs && waitingIntents(cs).length > 0);
-    if (req.action !== 'pause' && req.action !== 'abandon') requireModelKey();
+    if (req.action === 'start' || req.action === 'resume') requireModelKey();
     switch (req.action) {
       case 'start':
         return start(store, req);
@@ -53,9 +55,9 @@ export async function performMergeAction(store: ProjectStore, req: MergeActionRe
       case 'abandon':
         return abandon(store);
       case 'accept':
-        return accept(store, req.excludedChanges ?? []);
-      case 'merge_again':
-        return mergeAgain(store, req);
+        return accept(store);
+      case 'take_result':
+        return takeResult(store);
     }
   });
   return mergeRecord(store, await readPending(store));
@@ -121,6 +123,7 @@ async function start(store: ProjectStore, req: MergeActionRequest): Promise<void
       traceIds: [],
       excluded: [],
       excludedRef: '',
+      review: { changes: {}, decisions: {} },
     };
     cs.baseVersion = baseVersion;
     cs.notice = '';
@@ -164,46 +167,60 @@ async function abandon(store: ProjectStore): Promise<void> {
   });
 }
 
-async function accept(store: ProjectStore, excluded: { path: string; reason: string }[]): Promise<void> {
+/** Save the version as the author reviewed it: what they rejected and decided is already on the merge (`saveReview`). */
+async function accept(store: ProjectStore): Promise<void> {
   const ok = await acceptable(store);
-  const unknown = excluded.filter((r) => !ok.proposal.fileChanges.some((c) => c.path === r.path));
-  if (unknown.length) throw new ExclusionError(`The proposal has no change to ${unknown.map((r) => r.path).join(', ')}`);
-  const authorRef = excluded.length
-    ? await store.recordAuthorInput('chat', 'merge-exclude', `Excluded at accept, from the merge based on ${versionName(ok.baseVersion)}:\n${excluded.map((r) => `- ${r.path}${r.reason.trim() ? `: ${r.reason.trim()}` : ''}`).join('\n')}\n`)
-    : '';
+  const review = ok.merge?.review ?? { changes: {}, decisions: {} };
+  const said = reviewText(ok.proposal, review, ok.baseVersion);
+  const authorRef = said ? await store.recordAuthorInput('chat', 'merge-review', said) : '';
   await updatePending(store, (cs) => {
     if (!cs.merge || !cs.proposal) throw new ChangeSetError('There is no merge to accept');
-    // The unticked changes leave the proposal when the version is saved (accept.ts), not now: an
+    // The rejected changes leave the proposal when the version is saved (accept.ts), not now: an
     // accept that pauses and is then abandoned must leave no "redo" intents for work never saved.
-    cs.merge.excluded = excluded;
+    cs.merge.excluded = exclusionsOf(cs.proposal, review);
     cs.merge.excludedRef = authorRef;
     cs.merge.phase = 'accepting';
   });
   launch(store);
 }
 
-async function mergeAgain(store: ProjectStore, req: MergeActionRequest): Promise<void> {
-  const typed = req.comments?.trim() ?? '';
-  const guidance = await guidanceNote(store, req.guidance);
-  const commentRef = typed ? await store.recordAuthorInput('chat', 'merge-comment', `${typed}\n`) : '';
-  await updatePending(store, async (cs) => {
-    const merge = cs.merge;
-    const proposal = cs.proposal;
-    if (!merge || !proposal) throw new ChangeSetError('There is no merge to run again');
-    const fixes = req.recommendations === true && proposal.proposedFixes.length > 0;
-    if (!typed && !fixes && !guidance) throw new ChangeSetError("Say what to change, or include the Producer's recommendations, so the next round has something to do.");
-    const at = new Date().toISOString();
-    // Earlier rounds' recommendations are done or replaced by this proposal's; only these are asked for.
-    cs.comments = cs.comments.filter((x) => x.from !== 'fixes');
-    if (fixes) cs.comments.push({ at, from: 'fixes', text: fixesRequest(proposal), authorRef: await store.recordAuthorInput('chat', 'merge-fixes', `${fixesRequest(proposal)}\n`) });
-    if (typed) cs.comments.push({ at, from: 'typed', text: typed, authorRef: commentRef });
-    if (guidance) merge.guidance.push(guidance);
-    if (req.parameters) merge.parameters = req.parameters;
-    merge.round += 1;
-    merge.ended = '';
-    merge.pauseRequested = false;
+/** A merge stopped in a later round: leave that round and take the last one it finished to approval. */
+async function takeResult(store: ProjectStore): Promise<void> {
+  await updatePending(store, (cs) => {
+    if (!cs.merge || !hasResult(cs)) throw new ChangeSetError('The merge has not finished a round yet, so there is no result to review.');
+    const stopped = cs.merge.round;
+    cs.merge.round = Math.max(1, stopped - 1);
+    cs.merge.ended = `Stopped in round ${stopped}; this is the result of round ${cs.merge.round}.`;
+    cs.merge.pause = undefined;
+    cs.merge.pauseRequested = false;
+    // What the stopped round was asked to do never happened, so the version's record must not list it.
+    cs.comments = cs.comments.filter((c) => c.from !== 'fixes');
   });
-  launch(store);
+  if (await store.exists(MERGE_WORK)) await store.removeAssistant(MERGE_WORK);
+}
+
+/** Keep what the author decides as they review a finished merge (spec §10.4), so they can leave and come back. */
+export async function saveReview(store: ProjectStore, patch: MergeReviewPatch): Promise<MergeRecord> {
+  const cs = await updatePending(store, (c) => {
+    if (mergeStateOf(c, store.projectId) !== 'approving' || !c.merge || !c.proposal || c.merge.id !== patch.mergeId) {
+      throw new ChangeSetError('This merge is no longer waiting for your review.');
+    }
+    const keep = <T>(into: Record<string, T>, more: Record<string, T | null> | undefined, known: Set<string>) => {
+      for (const [id, value] of Object.entries(more ?? {})) {
+        if (!known.has(id)) throw new ChangeSetError(`The merge has nothing to decide called ${id}`);
+        if (value === null) delete into[id];
+        else into[id] = value;
+      }
+    };
+    const open = decisionsOf(c.proposal);
+    for (const [id, a] of Object.entries(patch.decisions ?? {})) {
+      if (a?.choice === 'tell' && !a.text.trim()) throw new ChangeSetError('Say what the Producer should do.');
+      if (a?.choice === 'suggested' && !open.find((d) => d.id === id)?.suggestion) throw new ChangeSetError('Nothing was suggested for this, so say what to do.');
+    }
+    keep(c.merge.review.changes, patch.changes, new Set(c.proposal.fileChanges.flatMap(unitsOf)));
+    keep(c.merge.review.decisions, patch.decisions, new Set(open.map((d) => d.id)));
+  });
+  return mergeRecord(store, cs);
 }
 
 /** The Producer brings the author's answer from the chat into a merge it paused, and resumes it when the author settled it (spec §10.4). */
@@ -267,7 +284,7 @@ async function drive(store: ProjectStore): Promise<void> {
         // The change-set is archived with the version; the next one starts with what waits, and says so.
         await withPending(store, async () => {
           const next = await ensurePending(store);
-          const waiting = next.intents.some((i) => !i.dropped) ? ' Intents that were not in that merge wait for the next.' : '';
+          const waiting = next.intents.some((i) => !i.dropped) ? ' Your intents for the next merge are waiting.' : '';
           next.notice = version === cs.baseVersion ? `Nothing changed, so no new version was saved.${waiting}` : `Saved as ${versionName(version)}.${waiting}`;
           await writePending(store, next);
         });

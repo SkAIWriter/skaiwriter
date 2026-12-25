@@ -1,4 +1,4 @@
-import type { MergeActionRequest, MergeChangeText, MergeEstimate, MergeRecord } from '@skai/shared';
+import type { MergeActionRequest, MergeChangeText, MergeEstimate, MergeRecord, MergeReviewPatch } from '@skai/shared';
 import { api } from '../../api/client';
 
 /**
@@ -9,6 +9,8 @@ export interface MergeClient {
   act: (req: MergeActionRequest) => Promise<MergeRecord>;
   estimate: (req: Pick<MergeActionRequest, 'action' | 'intentIds' | 'parameters'>) => Promise<MergeEstimate>;
   change: (path: string) => Promise<MergeChangeText>;
+  /** Keep what the author decided in the review. */
+  review: (patch: MergeReviewPatch) => Promise<MergeRecord>;
   setIntentDropped: (intentId: string, dropped: boolean) => Promise<unknown>;
 }
 
@@ -17,6 +19,7 @@ export function mergeClient(pid: string): MergeClient {
     act: (req) => api.mergeAction(pid, req),
     estimate: (req) => api.mergeEstimate(pid, req),
     change: (path) => api.mergeChange(pid, path),
+    review: (patch) => api.mergeReview(pid, patch),
     setIntentDropped: (id, dropped) => api.dropIntent(pid, id, dropped),
   };
 }

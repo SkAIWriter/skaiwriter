@@ -1,16 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { MergeActionRequest, MergeRecord } from '@skai/shared';
+import type { MergeActionRequest, MergeRecord, MergeReviewPatch } from '@skai/shared';
 import { MergePage } from '../components/merge/MergePage';
 import type { MergeClient } from '../components/merge/mergeClient';
 import { ACTION_WORDS, REASON_TITLES, STATE_WORDS } from '../components/merge/mergeWords';
-import { ALL_SAMPLES, APPROVING, CONFIGURING, PAUSED, RUNNING } from './mergeSamples';
+import { ALL_SAMPLES, APPROVING, CONFIGURING, PAUSED, PAUSED_WITH_RESULT, RUNNING } from './mergeSamples';
 
 afterEach(() => cleanup());
 
 /** Render the page from a record alone, with a stub in place of the server. */
-function show(record: MergeRecord) {
+function show(record: MergeRecord, failReview = false) {
+  const patches: MergeReviewPatch[] = [];
   const sent: MergeActionRequest[] = [];
   const client: MergeClient = {
     act: vi.fn(async (req: MergeActionRequest) => {
@@ -18,7 +19,16 @@ function show(record: MergeRecord) {
       return record;
     }),
     estimate: vi.fn(async () => ({ likelyUsd: 2.5, mostUsd: 11, suggestedBudgetUsd: 10, exceedsCap: false, calls: 30 })),
-    change: vi.fn(async (path: string) => ({ change: { path, kind: 'draft' as const, before: 'Old.\n', after: 'New.\n', intentIds: [], rewritesVerbatim: [], writtenBy: [] }, ensemble: null })),
+    change: vi.fn(async (path: string) => ({
+      change: { path, kind: 'draft' as const, before: 'Old.\n', after: 'New.\n', intentIds: [], rewritesVerbatim: [], writtenBy: [] },
+      passages: [{ kind: 'change' as const, n: 0, before: 'Old rain.\n', after: 'New rain.\n' }, { kind: 'same' as const, text: 'Kept.\n' }, { kind: 'change' as const, n: 1, before: '', after: 'She wept.\n' }],
+      ensemble: null,
+    })),
+    review: vi.fn(async (patch: MergeReviewPatch) => {
+      patches.push(patch);
+      if (failReview) throw new Error('This merge is no longer waiting for your review.');
+      return record;
+    }),
     setIntentDropped: vi.fn(async () => ({})),
   };
   const onAskProducer = vi.fn();
@@ -31,7 +41,7 @@ function show(record: MergeRecord) {
   const view = render(page(record));
   /** The same page with a newer record, as a poll brings one. */
   const update = (r: MergeRecord) => view.rerender(page(r));
-  return { client, sent, onAskProducer, update };
+  return { client, sent, patches, onAskProducer, update };
 }
 
 describe('the merge page renders any record (spec §10.4)', () => {
@@ -128,7 +138,7 @@ describe('the merge page renders any record (spec §10.4)', () => {
     show(APPROVING);
     expect(screen.getByText('Done after 2 rounds: the recommendations left are minor.')).toBeTruthy();
     expect(screen.getByText('$4.12')).toBeTruthy();
-    expect(screen.getByText('13 min')).toBeTruthy();
+    expect(screen.getByText('2 in 13 min')).toBeTruthy();
     for (const s of APPROVING.report) {
       expect(screen.getByText(s.title)).toBeTruthy();
       expect(screen.getByText(s.gist)).toBeTruthy();
@@ -138,23 +148,73 @@ describe('the merge page renders any record (spec §10.4)', () => {
     expect(screen.getByRole('link', { name: 'https://example.com/guide' })).toBeTruthy();
   });
 
-  it('accepts with a change unticked, and its reason', async () => {
-    const { sent } = show(APPROVING);
-    fireEvent.click(screen.getByRole('button', { name: ACTION_WORDS.accept.label }));
-    const dialog = screen.getByRole('dialog', { name: 'Accept the merge as v0004' });
-    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Include chapter-01.md' }));
-    fireEvent.change(within(dialog).getByPlaceholderText(/Why\?/), { target: { value: 'Too gloomy' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Accept and save v0004' }));
-    await waitFor(() => expect(sent).toEqual([{ action: 'accept', excludedChanges: [{ path: 'draft/chapter-01.md', reason: 'Too gloomy' }] }]));
+  it('keeps the notes folded away: nothing in them needs the author', () => {
+    show(APPROVING);
+    expect(screen.getByText(/Nothing here needs you/).closest('details')?.open).toBe(false);
   });
 
-  it('merges again with comments and the recommendations', async () => {
-    const { sent } = show(APPROVING);
-    fireEvent.click(screen.getByRole('button', { name: ACTION_WORDS.merge_again.label }));
-    const dialog = screen.getByRole('dialog', { name: 'Merge again' });
-    fireEvent.change(within(dialog).getByPlaceholderText('In your own words.'), { target: { value: 'The public beach.' } });
-    fireEvent.click(await within(dialog).findByRole('button', { name: /^Merge again \(likely/ }));
-    await waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0]).toMatchObject({ action: 'merge_again', comments: 'The public beach.', recommendations: true });
+  it('asks before leaving a stopped round for the last finished one', async () => {
+    const { sent } = show(PAUSED_WITH_RESULT);
+    fireEvent.click(screen.getByRole('button', { name: ACTION_WORDS.take_result.label }));
+    expect(sent).toHaveLength(0);
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: ACTION_WORDS.take_result.label }));
+    await waitFor(() => expect(sent).toEqual([{ action: 'take_result' }]));
+  });
+
+  it('reviews changes one at a time, then the decisions, then saves; each choice is kept as it is made', async () => {
+    const { sent, patches } = show(APPROVING);
+    const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+    click(ACTION_WORDS.accept.label);
+    // Nothing is accepted by opening the review.
+    expect(sent).toHaveLength(0);
+    expect(screen.getByText('· passage 1 of 2')).toBeTruthy();
+    expect((await screen.findByText('New')).closest('ins')).toBeTruthy();
+    click('Accept');
+    expect(screen.getByText('· passage 2 of 2')).toBeTruthy();
+    click('Reject…');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Why reject it?' }), { target: { value: 'Too gloomy' } });
+    click('Reject this change');
+    expect(screen.getByRole('heading', { name: 'characters/jane.md' })).toBeTruthy();
+    click('Accept');
+
+    // The last change leads on to the decisions.
+    const first = screen.getByRole('listitem', { name: 'Decision 1' });
+    fireEvent.click(within(first).getByRole('button', { name: "Do what's suggested" }));
+    expect(within(first).getByText('You: do what is suggested')).toBeTruthy();
+    const second = screen.getByRole('listitem', { name: 'Decision 2' });
+    expect(within(second).queryByRole('button', { name: "Do what's suggested" })).toBeNull();
+    fireEvent.click(within(second).getByRole('button', { name: 'Tell the Producer…' }));
+    fireEvent.change(within(second).getByRole('textbox'), { target: { value: 'Move it to chapter 3.' } });
+    fireEvent.click(within(second).getByRole('button', { name: 'Keep this for the next merge' }));
+    await waitFor(() => expect(patches).toHaveLength(5));
+    expect(patches).toEqual([
+      { mergeId: 'm1', changes: { 'draft/chapter-01.md#0': { accept: true, reason: '' } } },
+      { mergeId: 'm1', changes: { 'draft/chapter-01.md#1': { accept: false, reason: 'Too gloomy' } } },
+      { mergeId: 'm1', changes: { 'sauce/characters/jane.md': { accept: true, reason: '' } } },
+      { mergeId: 'm1', decisions: { 'question-0': { choice: 'suggested', text: '' } } },
+      { mergeId: 'm1', decisions: { 'finding-2': { choice: 'tell', text: 'Move it to chapter 3.' } } },
+    ]);
+
+    click('Go on to saving');
+    expect(screen.getByText(APPROVING.review?.outcome[0] ?? '')).toBeTruthy();
+    const save = screen.getByRole('button', { name: 'Accept and save v0004' }) as HTMLButtonElement;
+    await waitFor(() => expect(save.disabled).toBe(false));
+    fireEvent.click(save);
+    await waitFor(() => expect(sent).toEqual([{ action: 'accept' }]));
+  });
+
+  it('comes back to where the author left the review', () => {
+    const answers = { changes: { 'draft/chapter-01.md#0': { accept: true, reason: '' } }, decisions: {} };
+    show({ ...APPROVING, review: APPROVING.review && { ...APPROVING.review, answers } });
+    fireEvent.click(screen.getByRole('button', { name: ACTION_WORDS.accept.label }));
+    expect(screen.getByText('· passage 2 of 2')).toBeTruthy();
+  });
+
+  it('shows a choice that could not be saved as not made', async () => {
+    show(APPROVING, true);
+    fireEvent.click(screen.getByRole('button', { name: ACTION_WORDS.accept.label }));
+    fireEvent.click(screen.getByRole('button', { name: 'Accept' }));
+    expect(await screen.findByText(/no longer waiting for your review/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /1\. Changes 0 of 3/ })).toBeTruthy();
   });
 });

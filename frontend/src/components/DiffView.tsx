@@ -50,6 +50,31 @@ function Same({ text }: { text: string }) {
   );
 }
 
+/** One changed passage as highlighted markup, word by word. */
+export function DiffPassage({ before, after }: { before: string; after: string }) {
+  return <Parts parts={useMemo(() => diffWordsWithSpace(before, after), [before, after])} />;
+}
+
+function Parts({ parts }: { parts: { value: string; added?: boolean; removed?: boolean }[] }) {
+  return (
+    <span>
+      {parts.map((p, j) =>
+        p.added ? (
+          <ins key={j} className="bg-added no-underline">
+            {p.value}
+          </ins>
+        ) : p.removed ? (
+          <del key={j} className="bg-removed text-ink/70">
+            {p.value}
+          </del>
+        ) : (
+          <span key={j}>{p.value}</span>
+        ),
+      )}
+    </span>
+  );
+}
+
 /** The proposed change as highlighted markup: additions green, removals struck through in red. */
 /** With `pid`, pictures in a new file show as they stand now. */
 export function DiffView({ before, after, pid }: { before: string | null; after: string; pid?: string }) {
@@ -65,27 +90,7 @@ export function DiffView({ before, after, pid }: { before: string | null; after:
   }
   return (
     <div className="whitespace-pre-wrap break-words font-serif text-[15px] leading-relaxed">
-      {segments.map((s, i) =>
-        s.kind === 'same' ? (
-          <Same key={i} text={s.text} />
-        ) : (
-          <span key={i}>
-            {s.parts.map((p, j) =>
-              p.added ? (
-                <ins key={j} className="bg-added no-underline">
-                  {p.value}
-                </ins>
-              ) : p.removed ? (
-                <del key={j} className="bg-removed text-ink/70">
-                  {p.value}
-                </del>
-              ) : (
-                <span key={j}>{p.value}</span>
-              ),
-            )}
-          </span>
-        ),
-      )}
+      {segments.map((s, i) => (s.kind === 'same' ? <Same key={i} text={s.text} /> : <Parts key={i} parts={s.parts} />))}
     </div>
   );
 }

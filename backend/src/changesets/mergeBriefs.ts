@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { FIX_LEVELS, missingRequiredFields, type ChangeSet, type FileChange, type Intent, type MergeRun, type ProjectMeta } from '@skai/shared';
+import { FIX_LEVELS, missingRequiredFields, SETTLED_BY, type ChangeSet, type FileChange, type Finding, type Intent, type MergeRun, type ProjectMeta } from '@skai/shared';
 import type { ProjectStore } from '../projects/projectStore';
 import { VERSION_DRAFT, versionDir } from '../projects/folders';
 import { normalizePath } from '../storage/types';
@@ -156,8 +156,29 @@ export const ProofreadOut = z.object({
 /** The author reviews every merge; a long list of questions is a chore, so the run decides what it can. */
 export const MAX_QUESTIONS = 5;
 
+/** One open finding, and what became of it in the Producer's write-up. */
+export const OpenFindingOut = z.object({
+  finding: z.number().int().describe('Its number in the list of findings'),
+  settledBy: z.enum(['none', ...SETTLED_BY]).describe('question, fix or decision when an entry there covers it, so the author is not asked twice; none when nothing does, and the author decides'),
+  suggestion: z.string().describe('When none: what you suggest doing about it, as an instruction that could be carried out as it stands. Empty when you have no view.'),
+});
+
+/**
+ * The open findings with what the Producer made of them. Only a claim it can back counts: one
+ * "settled" by a list that is empty stays open, as does one it left out, so none is lost.
+ */
+export function withOpenFindings(findings: Finding[], out: Pick<z.infer<typeof SummaryOut>, 'openFindings' | 'questions' | 'proposedFixes' | 'decisions'>): Finding[] {
+  const backed = { question: out.questions.length > 0, fix: out.proposedFixes.length > 0, decision: out.decisions.length > 0 };
+  const byNumber = new Map(out.openFindings.map((o) => [o.finding, o]));
+  return findings.map((f, i) => {
+    const o = byNumber.get(i + 1);
+    if (!o) return f;
+    return o.settledBy !== 'none' && backed[o.settledBy] ? { ...f, settledBy: o.settledBy } : { ...f, ...(o.suggestion.trim() ? { suggestion: o.suggestion.trim() } : {}) };
+  });
+}
+
 export const SummaryOut = z.object({
-  summary: z.string().describe('What changed and why, for the author, in a few short paragraphs'),
+  summary: z.string().describe('What changed and why, for the author, in a few short paragraphs. Only what the files now do: anything still open goes in questions, proposedFixes or openFindings, which the author sees as decisions to make.'),
   decisions: z
     .array(z.string())
     .describe('Choices this run made itself, already reflected in the proposed files, because the author delegated them or already said enough to decide. One line each, stating the choice, so the author can reverse it at review.'),
@@ -172,8 +193,9 @@ export const SummaryOut = z.object({
     .int()
     .describe('How many of proposedFixes ask again for a fix this round was asked to make (listed under "Fixes this round was asked to make"): not made, or not made right. 0 when none repeat or the round was asked for none.'),
   questions: z
-    .array(QuestionOut)
+    .array(QuestionOut.extend({ suggestion: z.string().describe('What you would do, as an instruction that could be carried out as it stands. Empty when you have no view.') }))
     .describe(`Only decisions the author must make: not covered by standing authorizations or anything the author said, and costly to get wrong. At most ${MAX_QUESTIONS}, most important first.`),
+  openFindings: z.array(OpenFindingOut).describe('One entry for every finding marked open in the list'),
   consult: z.string().describe('A question for your creative partner before you decide, or empty (as it usually is)'),
 });
 

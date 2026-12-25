@@ -28,8 +28,8 @@ export const STATE_WORDS: Record<MergeState, (r: MergeRecord) => { title: string
     headline: r.reason?.owner === 'outside' ? 'This needs a fix outside SkAIWriter. Nothing is lost: the merge goes on from where it stopped when you resume it.' : 'It waits for you. Nothing is lost: the merge goes on from where it stopped when you resume it.',
   }),
   approving: (r) => ({
-    title: 'Ready for your approval',
-    headline: `The merge has finished. Read what happened, then accept it as ${versionName(r.latestVersion + 1)}, merge again with more to say, or abandon it. Nothing has changed in your project yet.`,
+    title: 'Ready for your review',
+    headline: `The merge has finished. Review what it changed and what it left for you to decide, then save it as ${versionName(r.latestVersion + 1)}. Nothing in your project changes until you save.`,
   }),
 };
 
@@ -53,10 +53,10 @@ export const OWNER_WORDS: Record<PauseOwner, string> = {
 export const ACTION_WORDS: Record<MergeActionId, { label: string; detail: string }> = {
   start: { label: 'Start the merge', detail: 'The agents work through the chosen intents round by round, then wait for you.' },
   pause: { label: 'Pause', detail: 'Stops at the end of the stage in progress. Resuming goes on from there and pays nothing again.' },
-  resume: { label: 'Resume', detail: 'Goes on from the last stage it finished.' },
-  abandon: { label: 'Abandon the merge', detail: "Puts the agents' work away (a copy is archived). Your intents stay, ready for another merge." },
-  accept: { label: 'Accept…', detail: 'Review the changes, untick any you don\'t want, and save the new version.' },
-  merge_again: { label: 'Merge again…', detail: 'More rounds on the same intents, with your comments, answers or the Producer\'s recommendations.' },
+  resume: { label: 'Resume', detail: 'Goes on from the last stage it finished. Finished work is not paid for again.' },
+  take_result: { label: 'Review the last finished round', detail: 'Leaves the round that stopped, and takes the result of the one before it to your review.' },
+  abandon: { label: 'Abandon the merge', detail: "Puts the agents' work away, with anything you decided in its review (a copy is archived). Your intents stay, ready for another merge. What it has cost is already spent." },
+  accept: { label: 'Review and accept', detail: 'Go through each change and each open decision. Nothing is saved until the end, and you can stop and come back.' },
 };
 
 export function actionWords(id: string): { label: string; detail: string } {

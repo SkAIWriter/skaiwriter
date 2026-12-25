@@ -25,7 +25,7 @@ function changeSet(over: Partial<ChangeSet> = {}): ChangeSet {
 }
 
 const intent = (id: string) => ({ id, source: 'chat' as const, summary: id, detail: '', verbatim: [], authorRef: '', createdAt: '', dropped: false, webSources: [], imagesOnly: false, material: [] });
-const merge = { id: 'm', startedAt: '', intentIds: ['a'], parameters: DEFAULT_PARAMETERS, guidance: [], round: 1, startSpentUsd: 0, seconds: 0, pauseRequested: false, seen: [], errors: [], ended: '', phase: 'merging' as const, traceIds: [], excluded: [], excludedRef: '' };
+const merge = { id: 'm', startedAt: '', intentIds: ['a'], parameters: DEFAULT_PARAMETERS, guidance: [], round: 1, startSpentUsd: 0, seconds: 0, pauseRequested: false, seen: [], errors: [], ended: '', phase: 'merging' as const, traceIds: [], excluded: [], excludedRef: '', review: { changes: {}, decisions: {} } };
 
 describe('the merge contract', () => {
   it('pauses only for reasons the shared list names', () => {

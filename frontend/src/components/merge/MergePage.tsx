@@ -11,7 +11,6 @@ import {
   type Intent,
   type MergeAction,
   type MergeActionRequest,
-  type MergeChange,
   type MergeKind,
   type MergeParameters,
   type MergeRecord,
@@ -20,9 +19,9 @@ import {
   type StopLevel,
 } from '@skai/shared';
 import { Badge, Button, CapWarning, ConfirmDialog, Dialog, ErrorNote, InfoTip, usd } from '../ui';
-import { ChangeDialog } from './ChangeDialog';
 import type { MergeClient } from './mergeClient';
 import { actionWords, duration, OWNER_WORDS, STATE_WORDS } from './mergeWords';
+import { Review } from './Review';
 
 const SOURCE_ICON = { chat: MessageSquare, canvas: FilePen, upload: Upload, voice: Mic, image: ImageIcon } as const;
 
@@ -54,6 +53,7 @@ export function MergePage(props: MergePageProps) {
   const { record } = props;
   const words = STATE_WORDS[record.state](record);
   const [confirming, setConfirming] = useState<MergeAction | null>(null);
+  const [reviewing, setReviewing] = useState(false);
   const act = useMutation({
     mutationFn: (req: MergeActionRequest) => props.client.act(req),
     onSuccess: async () => {
@@ -62,6 +62,16 @@ export function MergePage(props: MergePageProps) {
     },
   });
   const run = (req: MergeActionRequest) => act.mutate(req);
+
+  if (record.review && reviewing) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-4 p-6">
+        <h1 className="text-lg font-semibold">Review the merge</h1>
+        <ErrorNote error={act.error} />
+        <Review pid={props.pid} record={record} review={record.review} client={props.client} busy={act.isPending} onChanged={props.onChanged} onAccept={() => run({ action: 'accept' })} onClose={() => setReviewing(false)} onOpenFile={props.onOpenFile} />
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-3xl space-y-4 p-6">
@@ -78,17 +88,17 @@ export function MergePage(props: MergePageProps) {
         {record.state === 'configuring' && <Configure {...props} busy={act.isPending} onStart={run} />}
         {record.state === 'running' && <Running record={record} />}
         {record.state === 'paused' && <Paused {...props} busy={act.isPending} onResume={run} />}
-        {record.state === 'approving' && <Approving {...props} busy={act.isPending} onAct={run} />}
+        {record.state === 'approving' && <Approving record={record} />}
 
         <ActionRow
           actions={record.actions.filter((a) => !OWN_CONTROLS[record.state].includes(a.id))}
           state={record.state}
           busy={act.isPending}
-          onChoose={(a) => (a.asksFirst ? setConfirming(a) : run({ action: a.id }))}
+          onChoose={(a) => (a.asksFirst ? setConfirming(a) : a.inputs.includes('review') ? setReviewing(true) : run({ action: a.id }))}
         />
       </section>
 
-      {record.state === 'approving' && <Report {...props} />}
+      {record.state === 'approving' && <Notes record={record} onOpenFile={props.onOpenFile} />}
       {record.state !== 'approving' && record.state !== 'not_merging' && record.state !== 'configuring' && <IncludedIntents record={record} />}
 
       {confirming && (
@@ -107,7 +117,7 @@ const OWN_CONTROLS: Record<MergeRecord['state'], string[]> = {
   configuring: ['start'],
   running: [],
   paused: ['resume'],
-  approving: ['accept', 'merge_again'],
+  approving: [],
 };
 
 /** The five states in order, as one flow, with the one the merge is in marked. */
@@ -136,17 +146,20 @@ function StateStrip({ state }: { state: MergeRecord['state'] }) {
 function ActionRow({ actions, state, busy, onChoose }: { actions: MergeAction[]; state: MergeRecord['state']; busy: boolean; onChoose: (a: MergeAction) => void }) {
   if (!actions.length) return null;
   return (
-    <div className="flex flex-wrap gap-2 border-t border-line pt-3">
+    <ul className="space-y-2 border-t border-line pt-3">
       {actions.map((a) => {
         const w = actionWords(a.id);
         const label = a.id === 'abandon' && state === 'running' ? 'Cancel the merge' : w.label;
         return (
-          <Button key={a.id} variant={a.asksFirst ? 'danger' : 'secondary'} disabled={busy} title={w.detail} onClick={() => onChoose(a)}>
-            {label}
-          </Button>
+          <li key={a.id} className="flex items-center gap-4">
+            <p className="flex-1 text-sm text-muted">{w.detail}</p>
+            <Button className="shrink-0" variant={a.id === 'abandon' ? 'danger' : a.inputs.includes('review') ? 'primary' : 'secondary'} disabled={busy} onClick={() => onChoose(a)}>
+              {label}
+            </Button>
+          </li>
         );
       })}
-    </div>
+    </ul>
   );
 }
 
@@ -411,8 +424,9 @@ function Paused({ record, client, busy, onResume, onAskProducer }: MergePageProp
           {takesParameters && changing && <ParametersFields value={parameters} onChange={setParameters} suggestedBudgetUsd={estimate.data?.suggestedBudgetUsd} />}
           {estimate.data && <p className="text-xs text-muted">The rest of this round is likely under {usd(estimate.data.likelyUsd)}; finished stages are not paid for again.</p>}
           <CapWarning show={estimate.data?.exceedsCap} />
-          <div className="flex justify-end">
-            <Button variant="primary" disabled={busy} title={actionWords('resume').detail} onClick={() => onResume({ action: 'resume', ...(takesParameters && changing ? { parameters } : {}) })}>
+          <div className="flex items-center gap-4">
+            <p className="flex-1 text-sm text-muted">{actionWords('resume').detail}</p>
+            <Button className="shrink-0" variant="primary" disabled={busy} onClick={() => onResume({ action: 'resume', ...(takesParameters && changing ? { parameters } : {}) })}>
               {actionWords('resume').label}
             </Button>
           </div>
@@ -426,59 +440,28 @@ function Paused({ record, client, busy, onResume, onAskProducer }: MergePageProp
 /* Approving                                                           */
 /* ------------------------------------------------------------------ */
 
-function Approving(props: MergePageProps & { busy: boolean; onAct: (req: MergeActionRequest) => void }) {
-  const { record, busy } = props;
+function Approving({ record }: { record: MergeRecord }) {
   const s = record.summary;
-  const [dialog, setDialog] = useState<'accept' | 'merge_again' | null>(null);
+  if (!s) return null;
   return (
     <div className="space-y-3">
-      {s && (
-        <>
-          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <Tile label="Rounds" value={String(s.rounds)} />
-            <Tile label="Cost" value={usd(s.costUsd)} />
-            <Tile label="Time" value={duration(s.seconds)} />
-            <Tile label="Changes" value={`${s.changes.chapters} chapter${s.changes.chapters === 1 ? '' : 's'}, ${s.changes.sauceFiles} sauce${s.changes.pictures ? `, ${s.changes.pictures} picture${s.changes.pictures === 1 ? '' : 's'}` : ''}`} />
-            <Tile label="Decided for you" value={String(s.decisions)} />
-            <Tile label="Still recommended" value={String(s.recommendations)} />
-            <Tile label="Questions" value={String(s.questions)} tone={s.questions ? 'accent' : undefined} />
-            <Tile label="Problems met" value={String(s.errors.length)} />
-          </dl>
-          {s.ended && <p className="text-sm">{s.ended}</p>}
-          {s.errors.length > 0 && (
-            <details className="text-sm">
-              <summary className="cursor-pointer select-none text-muted hover:text-ink">Problems it met and got past ({s.errors.length})</summary>
-              <ul className="mt-1 list-disc space-y-1 pl-5">
-                {s.errors.map((e, i) => (
-                  <li key={i}>{e}</li>
-                ))}
-              </ul>
-            </details>
-          )}
-        </>
-      )}
-      {record.account && (
-        <details open className="rounded-md border border-line bg-bg px-3 py-2">
-          <summary className="cursor-pointer select-none text-sm font-medium">The Producer's account</summary>
-          <div className="prose-chat mt-2 text-sm">
-            <Markdown>{record.account}</Markdown>
-          </div>
+      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <Tile label="Changes" value={`${s.changes.chapters} chapter${s.changes.chapters === 1 ? '' : 's'}, ${s.changes.sauceFiles} sauce${s.changes.pictures ? `, ${s.changes.pictures} picture${s.changes.pictures === 1 ? '' : 's'}` : ''}`} />
+        <Tile label="Left for you to decide" value={String(record.review?.decisions.length ?? 0)} tone={record.review?.decisions.length ? 'accent' : undefined} />
+        <Tile label="Cost" value={usd(s.costUsd)} />
+        <Tile label="Rounds" value={`${s.rounds} in ${duration(s.seconds)}`} />
+      </dl>
+      {s.ended && <p className="text-sm">{s.ended}</p>}
+      {s.errors.length > 0 && (
+        <details className="text-sm">
+          <summary className="cursor-pointer select-none text-muted hover:text-ink">Problems it met and got past ({s.errors.length})</summary>
+          <ul className="mt-1 list-disc space-y-1 pl-5">
+            {s.errors.map((e, i) => (
+              <li key={i}>{e}</li>
+            ))}
+          </ul>
         </details>
       )}
-      <div className="flex flex-wrap justify-end gap-2">
-        {record.actions.some((a) => a.id === 'merge_again') && (
-          <Button disabled={busy} title={actionWords('merge_again').detail} onClick={() => setDialog('merge_again')}>
-            {actionWords('merge_again').label}
-          </Button>
-        )}
-        {record.actions.some((a) => a.id === 'accept') && (
-          <Button variant="primary" disabled={busy} title={actionWords('accept').detail} onClick={() => setDialog('accept')}>
-            {actionWords('accept').label}
-          </Button>
-        )}
-      </div>
-      {dialog === 'accept' && <AcceptDialog {...props} onClose={() => setDialog(null)} />}
-      {dialog === 'merge_again' && <MergeAgainDialog {...props} onClose={() => setDialog(null)} />}
     </div>
   );
 }
@@ -492,139 +475,30 @@ function Tile({ label, value, tone }: { label: string; value: string; tone?: 'ac
   );
 }
 
-/** Accept (spec §10.4): every change is ticked; one the author unticks goes back into the intents, with a note. */
-function AcceptDialog({ pid, record, client, busy, onAct, onClose, onOpenFile }: MergePageProps & { busy: boolean; onAct: (req: MergeActionRequest) => void; onClose: () => void }) {
-  const [excluded, setExcluded] = useState<Record<string, string>>({});
-  const [reading, setReading] = useState<MergeChange | null>(null);
-  const estimate = useEstimate(client, { action: 'accept' });
-  const next = versionName(record.latestVersion + 1);
-  const keeping = record.changes.length - Object.keys(excluded).length;
-  return (
-    <Dialog
-      title={`Accept the merge as ${next}`}
-      onClose={onClose}
-      wide
-      footer={
-        <>
-          <Button onClick={onClose}>Not yet</Button>
-          <Button variant="primary" disabled={busy || estimate.data?.exceedsCap} onClick={() => onAct({ action: 'accept', excludedChanges: Object.entries(excluded).map(([path, reason]) => ({ path, reason })) })}>
-            {record.changes.length && !keeping ? 'Save without any of them' : `Accept and save ${next}`}
-          </Button>
-        </>
-      }
-    >
-      <div className="space-y-3 text-sm">
-        <p className="text-muted">Everything is ticked. Untick a change you don't want: it goes back into your intents, with a note that you left it out, for a later merge. Click a name to read it.</p>
-        {record.changes.length === 0 ? (
-          <p>This merge changes no file{record.summary?.changes.pictures ? ', only pictures' : ''}.</p>
-        ) : (
-          <ul className="divide-y divide-line rounded-md border border-line">
-            {record.changes.map((c) => {
-              const out = c.path in excluded;
-              return (
-                <li key={c.path} className="px-3 py-2">
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      aria-label={`Include ${c.name}`}
-                      checked={!out}
-                      onChange={(e) => {
-                        const nextExcluded = { ...excluded };
-                        if (e.target.checked) delete nextExcluded[c.path];
-                        else nextExcluded[c.path] = '';
-                        setExcluded(nextExcluded);
-                      }}
-                    />
-                    <Badge tone={c.kind === 'draft' ? 'accent' : 'muted'}>{c.kind}</Badge>
-                    <button type="button" className={`min-w-0 flex-1 truncate text-left hover:text-accent ${out ? 'line-through opacity-60' : ''}`} title={c.serves.length ? `For: ${c.serves.join('; ')}` : undefined} onClick={() => setReading(c)}>
-                      {c.name}
-                    </button>
-                    {c.status !== 'changed' && <Badge tone={c.status === 'new' ? 'ok' : 'danger'}>{c.status}</Badge>}
-                    {c.notes.map((n) => (
-                      <Badge key={n}>{n}</Badge>
-                    ))}
-                  </div>
-                  {out && (
-                    <input
-                      value={excluded[c.path]}
-                      onChange={(e) => setExcluded({ ...excluded, [c.path]: e.target.value })}
-                      placeholder="Why? (optional; it goes with the intent)"
-                      className="mt-1.5 w-full rounded-md border border-line bg-bg px-2 py-1 text-sm outline-none focus:border-accent"
-                    />
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        {estimate.data && estimate.data.likelyUsd > 0 && <p className="text-muted">Accepting makes the planned pictures first, about {usd(estimate.data.likelyUsd)}, then saves {next}.</p>}
-        <CapWarning show={estimate.data?.exceedsCap} />
-        <ErrorNote error={estimate.error} />
-      </div>
-      {reading && <ChangeDialog pid={pid} client={client} change={reading} onOpenFile={onOpenFile} onClose={() => setReading(null)} />}
-    </Dialog>
-  );
-}
-
-/** Merge again (spec §10.4): more rounds on the same intents, with what the author adds. */
-function MergeAgainDialog({ record, client, busy, onAct, onClose }: MergePageProps & { busy: boolean; onAct: (req: MergeActionRequest) => void; onClose: () => void }) {
-  const [comments, setComments] = useState('');
-  const [recommendations, setRecommendations] = useState(!!record.summary?.recommendations);
-  const [parameters, setParameters] = useState<MergeParameters>(record.parameters);
-  const [guidance, setGuidance] = useState('');
-  const estimate = useEstimate(client, { action: 'merge_again', parameters });
-  const something = comments.trim() || guidance.trim() || recommendations;
-  return (
-    <Dialog
-      title="Merge again"
-      onClose={onClose}
-      wide
-      footer={
-        <>
-          <Button onClick={onClose}>Not now</Button>
-          <Button variant="primary" disabled={busy || !something || !estimate.data || estimate.data.exceedsCap} onClick={() => onAct({ action: 'merge_again', comments, recommendations, parameters, guidance })}>
-            Merge again{estimate.data ? ` (likely about ${usd(estimate.data.likelyUsd)} a round)` : ''}
-          </Button>
-        </>
-      }
-    >
-      <div className="space-y-4 text-sm">
-        <p className="text-muted">It starts from this result and changes only what you ask. Answer the Producer's questions here too.</p>
-        <label className="block">
-          <span className="mb-1 block font-medium">What to change, or your answers</span>
-          <textarea value={comments} onChange={(e) => setComments(e.target.value)} rows={4} placeholder="In your own words." className="w-full rounded-md border border-line bg-bg p-2 outline-none focus:border-accent" />
-        </label>
-        {!!record.summary?.recommendations && (
-          <label className="flex items-start gap-2">
-            <input type="checkbox" className="mt-1" checked={recommendations} onChange={(e) => setRecommendations(e.target.checked)} />
-            <span>
-              Make the Producer's {record.summary.recommendations} recommended change{record.summary.recommendations === 1 ? '' : 's'}
-              <span className="block text-xs text-muted">They are listed under "What the Producer still recommends".</span>
-            </span>
-          </label>
-        )}
-        <ParametersFields value={parameters} onChange={setParameters} suggestedBudgetUsd={estimate.data?.suggestedBudgetUsd} />
-        <GuidanceField value={guidance} onChange={setGuidance} />
-        <EstimateLine estimate={estimate} />
-      </div>
-    </Dialog>
-  );
-}
-
 /* ------------------------------------------------------------------ */
 /* The notes                                                           */
 /* ------------------------------------------------------------------ */
 
-/** The notes under the summary, a section per kind, each folded under its one-line gist. Any kind renders the same way. */
-function Report({ record, onOpenFile }: MergePageProps) {
-  if (!record.report.length) return null;
+/** The Producer's account and the notes, folded away: background, with nothing in it to act on. Any kind of section renders the same way. */
+function Notes({ record, onOpenFile }: { record: MergeRecord; onOpenFile: (path: string) => void }) {
+  if (!record.report.length && !record.account) return null;
   return (
-    <section className="space-y-2" aria-label="The notes">
-      <h3 className="px-1 text-sm font-semibold">The notes</h3>
-      {record.report.map((s) => (
-        <ReportSectionView key={s.kind} section={s} onOpenFile={onOpenFile} />
-      ))}
-    </section>
+    <details className="rounded-lg border border-line bg-surface p-4">
+      <summary className="cursor-pointer select-none text-sm font-semibold">
+        Notes <span className="font-normal text-muted">· what happened and how. Nothing here needs you.</span>
+      </summary>
+      <div className="mt-3 space-y-2">
+        {record.account && (
+          <div className="prose-chat rounded-md border border-line bg-bg px-3 py-2 text-sm">
+            <h4>The Producer's account</h4>
+            <Markdown>{record.account}</Markdown>
+          </div>
+        )}
+        {record.report.map((s) => (
+          <ReportSectionView key={s.kind} section={s} onOpenFile={onOpenFile} />
+        ))}
+      </div>
+    </details>
   );
 }
 

@@ -15,8 +15,12 @@ import type { EnsembleReport, FileChange, Intent } from './index.js';
 export const MERGE_STATES = ['not_merging', 'configuring', 'running', 'paused', 'approving'] as const;
 export type MergeState = (typeof MERGE_STATES)[number];
 
-/** What the author can do to a merge. Cancel and abandon are one action: both discard the agents' work and keep the intents. */
-export const MERGE_ACTIONS = ['start', 'pause', 'resume', 'abandon', 'accept', 'merge_again'] as const;
+/**
+ * What the author can do to a merge. Cancel and abandon are one action: both discard the agents'
+ * work and keep the intents. `take_result`: a merge stopped in a later round goes to approval with
+ * the last round it finished.
+ */
+export const MERGE_ACTIONS = ['start', 'pause', 'resume', 'take_result', 'abandon', 'accept'] as const;
 export type MergeActionId = (typeof MERGE_ACTIONS)[number];
 
 /**
@@ -27,7 +31,7 @@ export const MERGE_EVENTS = ['paused', 'finished', 'saved', 'intents_changed'] a
 export type MergeEvent = (typeof MERGE_EVENTS)[number];
 
 /** What an action takes from the author, by name. The page shows a control for each it knows and sends the values back. */
-export const MERGE_INPUTS = ['intents', 'parameters', 'guidance', 'excluded_changes', 'comments', 'recommendations'] as const;
+export const MERGE_INPUTS = ['intents', 'parameters', 'guidance', 'review'] as const;
 export type MergeInput = (typeof MERGE_INPUTS)[number];
 
 export interface MergeAction {
@@ -102,6 +106,40 @@ export const MergeGuidanceSchema = z.object({
 });
 export type MergeGuidance = z.infer<typeof MergeGuidanceSchema>;
 
+/* What the author decides while reviewing a finished merge (spec §10.4). */
+
+/** On one change (a `MergeChange.units` id). `reason` is the author's, and may be empty. */
+export const MergeVerdictSchema = z.object({ accept: z.boolean(), reason: z.string() });
+export type MergeVerdict = z.infer<typeof MergeVerdictSchema>;
+
+/** On one open decision: do what is suggested, leave it as it is, or do what the author says in `text`. */
+export const DECISION_CHOICES = ['suggested', 'leave', 'tell'] as const;
+export const MergeAnswerSchema = z.object({ choice: z.enum(DECISION_CHOICES), text: z.string() });
+export type MergeAnswer = z.infer<typeof MergeAnswerSchema>;
+
+/** The review so far, by id. It is saved as the author goes, so they can leave and come back. */
+export const MergeReviewSchema = z.object({
+  changes: z.record(z.string(), MergeVerdictSchema).default({}),
+  decisions: z.record(z.string(), MergeAnswerSchema).default({}),
+});
+export type MergeReview = z.infer<typeof MergeReviewSchema>;
+
+/** More of the review; null takes an entry back. `mergeId` keeps an old page from answering a newer merge. */
+export const MergeReviewPatchSchema = z.object({
+  mergeId: z.string(),
+  changes: z.record(z.string(), MergeVerdictSchema.nullable()).optional(),
+  decisions: z.record(z.string(), MergeAnswerSchema.nullable()).optional(),
+});
+export type MergeReviewPatch = z.infer<typeof MergeReviewPatchSchema>;
+
+/** A change the author rejected: the whole file, or only the passages listed. */
+export const MergeExclusionSchema = z.object({
+  path: z.string(),
+  reason: z.string(),
+  passages: z.array(z.object({ n: z.number().int(), reason: z.string() })).default([]),
+});
+export type MergeExclusion = z.infer<typeof MergeExclusionSchema>;
+
 /**
  * The one merge a project has, while it exists (kept on the pending change-set). Its stages'
  * saved results live beside it in assistant/merge/; this is what the record is built from.
@@ -134,7 +172,9 @@ export const MergeRunSchema = z.object({
   /** Each round's trace, so the report can price the merge call by call. */
   traceIds: z.array(z.string()).default([]),
   /** Changes the author unticked at accept. They leave the proposal only when the version is saved, so an accept that is abandoned leaves nothing behind. */
-  excluded: z.array(z.object({ path: z.string(), reason: z.string() })).default([]),
+  excluded: z.array(MergeExclusionSchema).default([]),
+  /** What the author has decided so far while reviewing the result. */
+  review: MergeReviewSchema.default({ changes: {}, decisions: {} }),
   /** Where the author's exclusions are kept in author/. */
   excludedRef: z.string().default(''),
 });
@@ -164,8 +204,6 @@ export interface MergeSummary {
   changes: { chapters: number; sauceFiles: number; pictures: number };
   /** Choices the Producer made under the author's delegations. */
   decisions: number;
-  recommendations: number;
-  questions: number;
   /** What making the planned pictures on accept should cost. */
   picturesUsd: number;
 }
@@ -193,6 +231,27 @@ export interface MergeChange {
   notes: string[];
   /** The intents it serves, by summary. */
   serves: string[];
+  /** What the author accepts or rejects in it, as ids in reading order: each passage of a changed chapter, or the whole file. */
+  units: string[];
+}
+
+/** One thing the agents left open, from whichever agent raised it. What the author decides becomes an intent for the next merge. */
+export interface MergeDecision {
+  id: string;
+  /** Who raised it, e.g. "Producer" or "continuity". */
+  from: string;
+  text: string;
+  /** What doing as suggested means, in plain words; empty when nobody suggested anything. */
+  suggestion: string;
+}
+
+/** The review of a finished merge: what is open, what the author has said, and what accepting will do. */
+export interface MergeReviewState {
+  mergeId: string;
+  decisions: MergeDecision[];
+  answers: MergeReview;
+  /** What accepting now would save and hand on, in plain words, written by the engine. */
+  outcome: string[];
 }
 
 export interface MergeRecord {
@@ -218,6 +277,8 @@ export interface MergeRecord {
   /** The Producer's account of the merge, in Markdown (Approving). */
   account: string;
   changes: MergeChange[];
+  /** Approving only. */
+  review: MergeReviewState | null;
   report: ReportSection[];
   /** A note about the last merge, e.g. that it was cancelled and its work put away. */
   notice: string;
@@ -231,16 +292,16 @@ export const MergeActionRequestSchema = z.object({
   intentIds: z.array(z.string()).optional(),
   parameters: MergeParametersSchema.optional(),
   guidance: z.string().optional(),
-  excludedChanges: z.array(z.object({ path: z.string(), reason: z.string() })).optional(),
-  comments: z.string().optional(),
-  /** Have the next round make the Producer's recommended fixes. */
-  recommendations: z.boolean().optional(),
 });
 export type MergeActionRequest = z.infer<typeof MergeActionRequestSchema>;
 
-/** One proposed change, opened to read: its text before and after, and how it was composed if it was. */
+/** A run of a file's text: the same before and after, or a change numbered `n` in reading order. */
+export type MergePassage = { kind: 'same'; text: string } | { kind: 'change'; n: number; before: string; after: string };
+
+/** One proposed change, opened to read: its text before and after, passage by passage, and how it was composed if it was. */
 export interface MergeChangeText {
   change: FileChange;
+  passages: MergePassage[];
   ensemble: EnsembleReport | null;
 }
 

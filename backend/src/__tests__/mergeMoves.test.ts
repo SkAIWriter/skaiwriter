@@ -62,12 +62,18 @@ describe('merge moves (spec §10.4)', () => {
     expect(move('running', 'paused', true)).toBe('paused');
   });
 
-  it('offers accept, merge again and abandon at approval, in that order', () => {
-    expect(actionsIn('approving').map((a) => a.id)).toEqual(['accept', 'merge_again', 'abandon']);
+  it('offers accept and abandon at approval, in that order', () => {
+    expect(actionsIn('approving').map((a) => a.id)).toEqual(['accept', 'abandon']);
+  });
+
+  it('offers a stopped merge its last finished round, only when there is one', () => {
+    expect(actionsIn('paused', true).map((a) => a.id)).toEqual(['resume', 'take_result', 'abandon']);
+    expect(actionsIn('paused', false).map((a) => a.id)).toEqual(['resume', 'abandon']);
+    expect(move('paused', 'take_result', true)).toBe('approving');
   });
 
   it('says so before anything that calls a model', () => {
-    for (const id of ['start', 'resume', 'merge_again'] as const) {
+    for (const id of ['start', 'resume'] as const) {
       const action = MERGE_STATES.flatMap((s) => actionsIn(s)).find((a) => a.id === id);
       expect(action?.costs, id).toBe(true);
     }

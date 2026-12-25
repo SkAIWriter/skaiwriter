@@ -6,6 +6,7 @@ import type {
   MergeChangeText,
   MergeEstimate,
   MergeRecord,
+  MergeReviewPatch,
   AuthorshipReport,
   AgentSettingsResult,
   BackgroundJob,
@@ -125,6 +126,7 @@ export const api = {
   /* "Merge your changes" (spec §10.4): the record, an action with its inputs, its likely cost, and one change to read. */
   merge: (pid: string) => request<MergeRecord>('GET', `${p(pid)}/merge`),
   mergeAction: (pid: string, req: MergeActionRequest) => request<MergeRecord>('POST', `${p(pid)}/merge/action`, req),
+  mergeReview: (pid: string, patch: MergeReviewPatch) => request<MergeRecord>('PUT', `${p(pid)}/merge/review`, patch),
   mergeEstimate: (pid: string, req: Pick<MergeActionRequest, 'action' | 'intentIds' | 'parameters'>) => request<MergeEstimate>('POST', `${p(pid)}/merge/estimate`, req),
   mergeChange: (pid: string, path: string) => request<MergeChangeText>('GET', `${p(pid)}/merge/change?path=${encodeURIComponent(path)}`),
   dropIntent: (pid: string, intentId: string, dropped: boolean) =>

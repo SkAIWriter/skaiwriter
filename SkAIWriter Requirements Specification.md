@@ -429,8 +429,8 @@ The author can review one file by ear, talking back as they listen. This is for 
 | **Not merging** | No merge is running and no intents wait | "You're up to date with vNNNN." | Nothing is needed |
 | **Configuring** | Intents wait and no merge exists | The waiting intents and the merge's parameters | Choose any or all intents, set the parameters, see the likely cost, start |
 | **Running** | A merge is in progress | The stage it is in, the round, the spend so far | Pause (at the next reasonable point) or cancel (after a warning) |
-| **Paused** | A merge has stopped and waits to be resumed | Why it paused and who has to act | Resume or cancel; for the Producer's pause, talk it over in the chat |
-| **Approving** | A merge has finished and waits for the author | A summary: rounds, cost, errors, changes; the notes, organized | Accept, merge again, or abandon |
+| **Paused** | A merge has stopped and waits to be resumed | Why it paused and who has to act | Resume or cancel; for the Producer's pause, talk it over in the chat; review the last finished round, when there is one |
+| **Approving** | A merge has finished and waits for the author | A summary: what changed, how much is left to decide, cost, rounds; the notes, folded away | Review and accept, or abandon |
 
 - The menu item is named **Merge your changes**. It shows the state, and it is marked when the merge needs the author's attention: any pause the author must act on, and Approving.
 - **Only one merge exists at a time.**
@@ -465,11 +465,17 @@ The author can review one file by ear, talking back as they listen. This is for 
 
 #### Approving
 
-- The summary gives the rounds run, the cost, the time, any errors and retries, what changed (chapters, sauce files, pictures), the decisions the Producer made under the author's delegations, and what the Producer still recommends.
-- **Accept** opens the changes for review; the author can untick individual changes, and accepting concludes the merge as version vNNNN. **A change the author unticks goes back into the intents**, with a note in front: the author decided to exclude this change from the last merge.
-- **Merge again** runs more rounds on the same intents, with what the author adds: comments, answers, the Producer's recommendations.
+**Must (2026-12-25, A.17).** The outcome of a merge gives the author clear choices, each with what it means: abandon it, fix what stopped it so it can go on, or review and accept it.
+
+- The summary gives what changed (chapters, sauce files, pictures), how many decisions are left for the author, the cost, the rounds and time, and any problems it met and got past.
+- **Review and accept** has three steps. Every choice is saved as it is made, so the author can leave and come back. Nothing in the project changes until the end.
+  1. **Changes**, one diff at a time, each accepted or rejected, with an optional reason. A changed chapter is decided passage by passage; sauce, and a new or removed chapter, as a whole file. The author can accept the rest of a file, or all sauce, at once. **A rejected change goes back into the intents**, with the reason and a note in front: the author decided to exclude this change from the last merge.
+  2. **Decisions**: everything the agents left open, from whichever agent, in one list without repeats. For each, the author does what is suggested, leaves it, or tells the Producer what to do. **What they ask for becomes an intent for the next merge.**
+  3. **Save**: what saving will do, in plain words, then vNNNN.
+- What the author did not look at is accepted, and a decision they skipped is left as it is; the last step says how many of each.
+- There is no "merge again": the merge's own rounds improve its work before the author sees it, and anything after that is the next merge.
 - **Abandon** asks first; it is the same as cancel.
-- **The notes** (what the checkers found, what each candidate contributed, what was consulted, what it cost call by call) are organized under the summary in sections, each with a one-line gist, so the author can decide whether to dig.
+- **The notes** (the Producer's account, the choices it made under the author's delegations, what the checkers found and what became of it, candidates, sources, cost call by call) are folded under the summary, in sections with a one-line gist each. **Nothing in the notes needs the author**: whatever does is a decision in the review.
 
 #### The merge record: how engine and page stay apart
 
@@ -492,10 +498,10 @@ The author can review one file by ear, talking back as they listen. This is for 
 - **Between rounds, a limit ends the rounds; within a round, it pauses.** When a round leaves recommendations at or below the stop level, the round limit is reached, a round is no better than the one before, or another round would pass the budget, the merge goes to Approving and its summary says why. Within a round the budget is checked at the end of each stage: once the merge has spent it, the merge pauses before the next stage (reason: budget), and resumes only with a budget above what it has spent. It never pauses for its budget with only the Producer's write-up left to run, since everything else is paid for by then. The project's spend cap stops any single call that would pass it.
 - **Required fields pause the merge after the sauce work** (reason: missing fields); it resumes with the drafting once they are filled.
 - **A pause asked for during the last stage** is answered by the merge stopping for approval; it does not carry into the next run.
-- **Merge again needs something to do:** a comment, an answer, guidance or the Producer's recommendations.
+- **Taking the last finished round** of a merge that stopped in a later one asks first, since the stopped round's work is lost.
 - **Cancelling a running merge anywhere** (the page, or the Tasks menu) is abandoning it.
 - **Problems it met and got past**, in the summary, are pauses for a service, the connection or an unexpected failure that were resumed. A question or the author's own pause is not one.
-- **An excluded chapter holds back the sauce the merge added from the final draft**, since that sauce may describe the excluded words. It comes back too, as an intent: bring sauce up to date with the chapters that were kept.
+- **A new or composed chapter rejected whole holds back the sauce the merge added from the final draft**, since that sauce may describe the rejected words. It comes back too, as an intent: bring sauce up to date with the chapters that were kept. For a smaller rejection the sauce stays, and the intent asks the next merge to correct it.
 - **After accepting**, the page says what happened: "Saved as vNNNN", or "Nothing changed, so no new version was saved".
 - A proposal made before this page existed is shown as a merge waiting for approval.
 
@@ -906,3 +912,12 @@ This appendix reproduces everything the author wrote during the design conversat
 
 > please add an output format that is suitable for an ebook upload to amazon.  does not have to follow their proprietary format as long as it is reflowable
 
+### A.17 The outcome of a merge
+
+*Context: 2026-12-25. The author found a finished merge unclear: what "Merge again" did, whether "Accept" still let them review, and which of the notes needed them.*
+
+> lets talk about the outcome of a merge attempt
+> - I can abandon the merge, address some issue that stopped it so it can continue, or I can accept it.  I have a clear options to take each of those actions with some info about what I'm choosing.  And there's a notes section I can expand or collapse.
+> - if I accept a merge, i can review individual changes as diffs and easily work through the list of them - accepting or rejecting each one.  and I can review indiviual open decisions, givng the producer instructions on how I want to handle each of them.  these open decisions come from all the different agents and become intents for the next merge
+
+*Claude proposed dropping "Merge again", since open decisions now go to the next merge, and the author approved.*

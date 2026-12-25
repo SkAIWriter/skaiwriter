@@ -182,6 +182,9 @@ export const FileChangeSchema = z.object({
 });
 export type FileChange = z.infer<typeof FileChangeSchema>;
 
+/** How the Producer's write-up can deal with an open finding: ask about it, recommend its fix, or have decided it. */
+export const SETTLED_BY = ['question', 'fix', 'decision'] as const;
+
 export const FindingSchema = z.object({
   agent: z.string(),
   severity: z.enum(['info', 'warning', 'issue']),
@@ -191,12 +194,18 @@ export const FindingSchema = z.object({
   ruling: z.string().optional(),
   /** Escalated to the author instead of revised (e.g. Voice drift, spec §9). */
   escalated: z.boolean().default(false),
+  /** Where the Producer's write-up dealt with an open finding. Absent: it is still open, and the author decides. */
+  settledBy: z.enum(SETTLED_BY).optional(),
+  /** What the Producer suggests doing about a finding still open. */
+  suggestion: z.string().optional(),
 });
 export type Finding = z.infer<typeof FindingSchema>;
 
 export const QuestionSchema = z.object({
   text: z.string(),
   intentIds: z.array(z.string()),
+  /** What the Producer would do, when it has a view. */
+  suggestion: z.string().optional(),
 });
 export type Question = z.infer<typeof QuestionSchema>;
 
