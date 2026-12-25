@@ -1,5 +1,7 @@
 # SkAIWriter
 
+**Like `git merge`, but for human-readable documents**: fiction and non-fiction, with layered, textured stories.
+
 A writing studio that runs on your own computer. You and a team of AI agents take a written work from idea to publication: a picture book, a novel, essays, a screenplay.
 
 SkAIWriter is an open-source project that does not profit from any activity: it has no fees, ads or commissions. What you pay for AI goes straight to the provider whose key you use.

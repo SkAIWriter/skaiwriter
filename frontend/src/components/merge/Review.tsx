@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { versionName, type MergeAnswer, type MergeChange, type MergeDecision, type MergePassage, type MergeRecord, type MergeReview, type MergeReviewPatch, type MergeReviewState, type MergeVerdict } from '@skai/shared';
@@ -137,6 +137,14 @@ function Changes({
   const [at, setAt] = useState(Math.max(0, firstOpen));
   const [rejecting, setRejecting] = useState<string | null>(null);
   const [whole, setWhole] = useState(false);
+  // Each change starts at its top, not where the last one was scrolled to.
+  const top = useRef<HTMLDivElement>(null);
+  const shown = useRef(at);
+  useEffect(() => {
+    if (shown.current === at) return;
+    shown.current = at;
+    top.current?.scrollIntoView({ block: 'start' });
+  }, [at]);
   const unit = units[at];
   if (!unit) return <Card>This merge changes no file. Go on to what is left to decide.</Card>;
   const { change } = unit;
@@ -160,10 +168,11 @@ function Changes({
   const allSauce = openIn((u) => u.change.kind === 'sauce');
   const inFile = change.units.indexOf(unit.id) + 1;
 
+  // Scroll anchoring off: when a change's text loaded, the browser moved the page to keep the buttons still.
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 [overflow-anchor:none]">
       <Files units={units} answers={answers} current={change.path} onGo={(path) => go(Math.max(0, units.findIndex((u) => u.change.path === path)))} />
-      <Card>
+      <div ref={top} className="scroll-mt-4 rounded-lg border border-line bg-surface px-4 pt-4">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="flex-1 font-semibold">
             {change.name}
@@ -176,53 +185,56 @@ function Changes({
           ))}
         </div>
         {change.serves.length > 0 && <p className="mt-1 text-xs text-muted">For: {change.serves.join('; ')}</p>}
-        <div className="my-3 max-h-[55vh] overflow-y-auto rounded-md border border-line bg-bg p-4">
+        {/* The text scrolls with the page: a scroll box of its own caught the wheel and left the buttons out of reach. */}
+        <div className="mt-3 rounded-md border border-line bg-bg p-4">
           <UnitText key={unit.id} pid={pid} mergeId={mergeId} unit={unit} client={client} />
         </div>
-        {rejecting !== null ? (
-          <div className="space-y-2">
-            <textarea
-              autoFocus
-              aria-label="Why reject it?"
-              value={rejecting}
-              onChange={(e) => setRejecting(e.target.value)}
-              rows={2}
-              placeholder="Why, or what you want instead (optional). It goes back into your intents with this."
-              className="w-full rounded-md border border-line bg-bg p-2 text-sm outline-none focus:border-accent"
-            />
-            <div className="flex justify-end gap-2">
-              <Button onClick={() => setRejecting(null)}>Back</Button>
-              <Button variant="danger" onClick={() => decide([unit.id], { accept: false, reason: rejecting.trim() })}>
-                Reject this change
+        <div role="group" aria-label="Your answer" className="sticky bottom-0 -mx-4 mt-3 rounded-b-lg border-t border-line bg-surface px-4 py-3">
+          {rejecting !== null ? (
+            <div className="space-y-2">
+              <textarea
+                autoFocus
+                aria-label="Why reject it?"
+                value={rejecting}
+                onChange={(e) => setRejecting(e.target.value)}
+                rows={2}
+                placeholder="Why, or what you want instead (optional). It goes back into your intents with this."
+                className="w-full rounded-md border border-line bg-bg p-2 text-sm outline-none focus:border-accent"
+              />
+              <div className="flex justify-end gap-2">
+                <Button onClick={() => setRejecting(null)}>Back</Button>
+                <Button variant="danger" onClick={() => decide([unit.id], { accept: false, reason: rejecting.trim() })}>
+                  Reject this change
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="primary" onClick={() => decide([unit.id], accept)}>
+                <Check size={15} /> Accept
+              </Button>
+              <Button onClick={() => setRejecting(verdict?.reason ?? '')}>
+                <X size={15} /> Reject…
+              </Button>
+              {verdict && <Badge tone={verdict.accept ? 'ok' : 'danger'}>{verdict.accept ? 'accepted' : 'rejected'}</Badge>}
+              <span className="flex-1" />
+              <Button size="sm" variant="ghost" onClick={() => setWhole(true)}>
+                See the whole file
+              </Button>
+              <Button size="sm" variant="ghost" aria-label="Previous change" disabled={at === 0} onClick={() => go(at - 1)}>
+                <ChevronLeft size={15} />
+              </Button>
+              <span className="text-xs tabular-nums text-muted">
+                {at + 1} of {units.length}
+              </span>
+              <Button size="sm" variant="ghost" aria-label="Next change" disabled={at === units.length - 1} onClick={() => go(at + 1)}>
+                <ChevronRight size={15} />
               </Button>
             </div>
-          </div>
-        ) : (
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="primary" onClick={() => decide([unit.id], accept)}>
-              <Check size={15} /> Accept
-            </Button>
-            <Button onClick={() => setRejecting(verdict?.reason ?? '')}>
-              <X size={15} /> Reject…
-            </Button>
-            {verdict && <Badge tone={verdict.accept ? 'ok' : 'danger'}>{verdict.accept ? 'accepted' : 'rejected'}</Badge>}
-            <span className="flex-1" />
-            <Button size="sm" variant="ghost" onClick={() => setWhole(true)}>
-              See the whole file
-            </Button>
-            <Button size="sm" variant="ghost" aria-label="Previous change" disabled={at === 0} onClick={() => go(at - 1)}>
-              <ChevronLeft size={15} />
-            </Button>
-            <span className="text-xs tabular-nums text-muted">
-              {at + 1} of {units.length}
-            </span>
-            <Button size="sm" variant="ghost" aria-label="Next change" disabled={at === units.length - 1} onClick={() => go(at + 1)}>
-              <ChevronRight size={15} />
-            </Button>
-          </div>
-        )}
-        {verdict && !verdict.accept && verdict.reason && rejecting === null && <p className="mt-2 text-sm text-muted">Your reason: {verdict.reason}</p>}
-      </Card>
+          )}
+          {verdict && !verdict.accept && verdict.reason && rejecting === null && <p className="mt-2 text-sm text-muted">Your reason: {verdict.reason}</p>}
+        </div>
+      </div>
       <div className="flex flex-wrap justify-end gap-2">
         {restOfFile.length > 1 && (
           <Button size="sm" onClick={() => decide(restOfFile, accept)}>
@@ -276,7 +288,8 @@ const CONTEXT_CHARS = 400;
 function UnitText({ pid, mergeId, unit, client }: { pid: string; mergeId: string; unit: Unit; client: MergeClient }) {
   const text = useQuery({ queryKey: ['merge-change', pid, mergeId, unit.change.path], queryFn: () => client.change(unit.change.path) });
   if (text.error) return <ErrorNote error={text.error} />;
-  if (!text.data) return <p className="text-sm text-muted">Loading…</p>;
+  // A screen's height while loading: on a page too short to scroll, the change opened where the last one was left.
+  if (!text.data) return <p className="min-h-screen text-sm text-muted">Loading…</p>;
   const { change, passages } = text.data;
   const i = passages.findIndex((p) => p.kind === 'change' && unit.id === `${unit.change.path}#${p.n}`);
   const passage = passages[i];

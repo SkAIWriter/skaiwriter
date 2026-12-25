@@ -7,7 +7,14 @@ import type { MergeClient } from '../components/merge/mergeClient';
 import { ACTION_WORDS, REASON_TITLES, STATE_WORDS } from '../components/merge/mergeWords';
 import { ALL_SAMPLES, APPROVING, CONFIGURING, PAUSED, PAUSED_WITH_RESULT, RUNNING, WANTS_MORE } from './mergeSamples';
 
-afterEach(() => cleanup());
+// jsdom has no scrolling.
+const scrolled = vi.fn();
+Element.prototype.scrollIntoView = scrolled;
+
+afterEach(() => {
+  cleanup();
+  scrolled.mockClear();
+});
 
 /** Render the page from a record alone, with a stub in place of the server. */
 function show(record: MergeRecord, failReview = false) {
@@ -178,7 +185,14 @@ describe('the merge page renders any record (spec §10.4)', () => {
     expect(sent).toHaveLength(0);
     expect(screen.getByText('· passage 1 of 2')).toBeTruthy();
     expect((await screen.findByText('New')).closest('ins')).toBeTruthy();
+    // The answer stays in view however long the change is, and no scroll box inside the page catches the wheel.
+    const bar = screen.getByRole('group', { name: 'Your answer' });
+    expect(bar.className).toContain('sticky');
+    expect(within(bar).getByRole('button', { name: 'Accept' })).toBeTruthy();
+    expect(screen.getByText('New').closest('[class*="overflow-y"]')).toBeNull();
+    expect(scrolled).not.toHaveBeenCalled();
     click('Accept');
+    expect(scrolled).toHaveBeenCalledTimes(1);
     expect(screen.getByText('· passage 2 of 2')).toBeTruthy();
     click('Reject…');
     fireEvent.change(screen.getByRole('textbox', { name: 'Why reject it?' }), { target: { value: 'Too gloomy' } });
