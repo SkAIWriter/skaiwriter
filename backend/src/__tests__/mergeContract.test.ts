@@ -61,7 +61,7 @@ describe('the merge contract', () => {
 
   it('offers only actions and inputs the shared lists name, in every state', () => {
     for (const state of MERGE_STATES) {
-      for (const a of actionsIn(state)) {
+      for (const a of actionsIn(state, { hasResult: true, wantsMore: true })) {
         expect(MERGE_ACTIONS).toContain(a.id);
         for (const input of a.inputs) expect(MERGE_INPUTS).toContain(input);
       }

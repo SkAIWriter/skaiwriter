@@ -6,7 +6,7 @@ import { costSummary } from '../trace/tracer';
 import { mergeReport } from './mergeReport';
 import { actionsIn } from './mergeMoves';
 import { passagesOf, unitsOf } from './passages';
-import { ChangeSetError, DEFAULT_PARAMETERS, hasResult, mergeStateOf, readPending, waitingIntents } from './service';
+import { ChangeSetError, DEFAULT_PARAMETERS, mergeFacts, mergeStateOf, readPending, reviewIdOf, waitingIntents } from './service';
 import { decisionsOf, nameOf, reviewOutcome } from './review';
 
 /** The parameters the last merge started with, offered for the next. */
@@ -90,11 +90,11 @@ export async function mergeRecord(store: ProjectStore, cs: ChangeSet | null): Pr
             pausing: merge.pauseRequested,
           }
         : null,
-    actions: actionsIn(state, hasResult(cs)),
+    actions: actionsIn(state, mergeFacts(cs)),
     summary,
     account: approving && proposal ? proposal.summary : '',
     changes,
-    review: approving && cs && proposal && merge ? { mergeId: merge.id, decisions: decisionsOf(proposal), answers: merge.review, outcome: reviewOutcome(proposal, merge.review, cs.baseVersion) } : null,
+    review: approving && cs && proposal && merge ? { mergeId: reviewIdOf(merge), decisions: decisionsOf(proposal), answers: merge.review, outcome: reviewOutcome(proposal, merge.review, cs.baseVersion) } : null,
     report: approving && cs && proposal && merge ? await mergeReport(store, cs, proposal, merge) : [],
     notice: cs?.notice ?? '',
     needsAuthor: state === 'approving' || (state === 'paused' && reason?.owner === 'author'),

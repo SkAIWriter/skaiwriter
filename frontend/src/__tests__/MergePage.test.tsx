@@ -5,7 +5,7 @@ import type { MergeActionRequest, MergeRecord, MergeReviewPatch } from '@skai/sh
 import { MergePage } from '../components/merge/MergePage';
 import type { MergeClient } from '../components/merge/mergeClient';
 import { ACTION_WORDS, REASON_TITLES, STATE_WORDS } from '../components/merge/mergeWords';
-import { ALL_SAMPLES, APPROVING, CONFIGURING, PAUSED, PAUSED_WITH_RESULT, RUNNING } from './mergeSamples';
+import { ALL_SAMPLES, APPROVING, CONFIGURING, PAUSED, PAUSED_WITH_RESULT, RUNNING, WANTS_MORE } from './mergeSamples';
 
 afterEach(() => cleanup());
 
@@ -159,6 +159,15 @@ describe('the merge page renders any record (spec §10.4)', () => {
     expect(sent).toHaveLength(0);
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: ACTION_WORDS.take_result.label }));
     await waitFor(() => expect(sent).toEqual([{ action: 'take_result' }]));
+  });
+
+  it('continues a merge its budget stopped, with the money the author gives it', async () => {
+    const { sent } = show(WANTS_MORE);
+    const field = screen.getByLabelText('New budget for the whole merge (US$)') as HTMLInputElement;
+    await waitFor(() => expect(field.value).toBe('25'));
+    fireEvent.change(field, { target: { value: '40' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue merging' }));
+    await waitFor(() => expect(sent).toEqual([{ action: 'continue', parameters: { ...WANTS_MORE.parameters, budgetUsd: 40 } }]));
   });
 
   it('reviews changes one at a time, then the decisions, then saves; each choice is kept as it is made', async () => {

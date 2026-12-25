@@ -58,6 +58,7 @@ export function MergePage(props: MergePageProps) {
     mutationFn: (req: MergeActionRequest) => props.client.act(req),
     onSuccess: async () => {
       setConfirming(null);
+      setReviewing(false);
       await props.onChanged();
     },
   });
@@ -89,6 +90,7 @@ export function MergePage(props: MergePageProps) {
         {record.state === 'running' && <Running record={record} />}
         {record.state === 'paused' && <Paused {...props} busy={act.isPending} onResume={run} />}
         {record.state === 'approving' && <Approving record={record} />}
+        {record.actions.some((a) => a.id === 'continue') && <Continue record={record} client={props.client} busy={act.isPending} onContinue={run} />}
 
         <ActionRow
           actions={record.actions.filter((a) => !OWN_CONTROLS[record.state].includes(a.id))}
@@ -117,7 +119,7 @@ const OWN_CONTROLS: Record<MergeRecord['state'], string[]> = {
   configuring: ['start'],
   running: [],
   paused: ['resume'],
-  approving: [],
+  approving: ['continue'],
 };
 
 /** The five states in order, as one flow, with the one the merge is in marked. */
@@ -462,6 +464,40 @@ function Approving({ record }: { record: MergeRecord }) {
           </ul>
         </details>
       )}
+    </div>
+  );
+}
+
+/** The Producer wants another round and a limit stopped it: what one costs, and the bigger budget that buys it. */
+function Continue({ record, client, busy, onContinue }: { record: MergeRecord; client: MergeClient; busy: boolean; onContinue: (req: MergeActionRequest) => void }) {
+  const [typed, setTyped] = useState<string | null>(null);
+  const estimate = useEstimate(client, { action: 'continue' });
+  const e = estimate.data;
+  const budget = typed ?? (e ? String(Math.max(e.suggestedBudgetUsd, record.parameters.budgetUsd)) : '');
+  const amount = Number(budget);
+  const words = actionWords('continue');
+  const answers = record.review?.answers;
+  const reviewStarted = !!answers && Object.keys({ ...answers.changes, ...answers.decisions }).length > 0;
+  return (
+    <div className="space-y-2 rounded-md border border-line bg-bg p-3 text-sm">
+      <p>{words.detail}</p>
+      {reviewStarted && <p className="text-muted">You have started reviewing this result. That review starts over if you continue.</p>}
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="flex-1">
+          <span className="mb-1 block font-medium">New budget for the whole merge (US$)</span>
+          <input type="number" min={0.5} step="0.5" value={budget} onChange={(ev) => setTyped(ev.target.value)} className="w-32 rounded-md border border-line bg-bg px-2 py-1.5 outline-none focus:border-accent" />
+        </label>
+        <Button className="shrink-0" disabled={busy || !e || !(amount > 0)} onClick={() => onContinue({ action: 'continue', parameters: { ...record.parameters, budgetUsd: amount } })}>
+          {words.label}
+        </Button>
+      </div>
+      <ErrorNote error={estimate.error} />
+      {e && (
+        <p className="text-xs text-muted">
+          It was {usd(record.parameters.budgetUsd)}, and {usd(record.summary?.costUsd ?? 0)} is spent. Another round is likely about {usd(e.likelyUsd)}.
+        </p>
+      )}
+      <CapWarning show={e?.exceedsCap} />
     </div>
   );
 }

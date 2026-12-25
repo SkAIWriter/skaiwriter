@@ -15,12 +15,20 @@ export class MergeMoveError extends Error {}
  */
 export type MergeTrigger = MergeActionId | MergeEvent;
 
+/** What some moves depend on besides the state. */
+export interface MergeFacts {
+  /** It has finished a round, so there is a result to take. */
+  hasResult: boolean;
+  /** A limit stopped it while the Producer still wanted another round. */
+  wantsMore: boolean;
+}
+
 interface Move {
   from: MergeState;
   on: MergeTrigger;
   to: MergeState | 'idle';
-  /** Offered only when the merge has finished a round, so there is a result to take. */
-  needsResult?: true;
+  /** Offered only when this is true of the merge. */
+  needs?: keyof MergeFacts;
 }
 
 export const MERGE_MOVES: readonly Move[] = [
@@ -30,10 +38,11 @@ export const MERGE_MOVES: readonly Move[] = [
   { from: 'running', on: 'pause', to: 'running' },
   { from: 'running', on: 'abandon', to: 'idle' },
   { from: 'paused', on: 'resume', to: 'running' },
-  { from: 'paused', on: 'take_result', to: 'approving', needsResult: true },
+  { from: 'paused', on: 'take_result', to: 'approving', needs: 'hasResult' },
   { from: 'paused', on: 'abandon', to: 'idle' },
   // Accepting runs the last stage (making planned pictures, saving the version), which can pause like any other.
   { from: 'approving', on: 'accept', to: 'running' },
+  { from: 'approving', on: 'continue', to: 'running', needs: 'wantsMore' },
   { from: 'approving', on: 'abandon', to: 'idle' },
   // What the engine reports.
   { from: 'running', on: 'paused', to: 'paused' },
@@ -54,12 +63,14 @@ const ACTIONS: Record<MergeActionId, Omit<MergeAction, 'id'>> = {
   abandon: { inputs: [], asksFirst: true, costs: false },
   // The round in progress is lost, so it asks.
   take_result: { inputs: [], asksFirst: true, costs: false },
+  // The merge's own rounds go on, with a bigger budget.
+  continue: { inputs: ['parameters'], asksFirst: false, costs: true },
   // Accepting makes the planned pictures, which costs money.
   accept: { inputs: ['review'], asksFirst: false, costs: true },
 };
 
 /** The order actions are offered in, most useful first. */
-const OFFER_ORDER: readonly MergeActionId[] = ['start', 'resume', 'accept', 'take_result', 'pause', 'abandon'];
+const OFFER_ORDER: readonly MergeActionId[] = ['start', 'resume', 'accept', 'continue', 'take_result', 'pause', 'abandon'];
 
 /** Not merging or Configuring, by whether intents wait. */
 export function settle(to: MergeState | 'idle', intentsWaiting: boolean): MergeState {
@@ -74,8 +85,8 @@ export function move(from: MergeState, on: MergeTrigger, intentsWaiting: boolean
   return settle(row.to, intentsWaiting);
 }
 
-/** What the author may do in a state, most useful first. `hasResult`: the merge has finished a round. */
-export function actionsIn(state: MergeState, hasResult = true): MergeAction[] {
-  const offered = new Set(MERGE_MOVES.filter((m) => m.from === state && (hasResult || !m.needsResult)).map((m) => m.on));
+/** What the author may do in a state, most useful first. */
+export function actionsIn(state: MergeState, facts: MergeFacts): MergeAction[] {
+  const offered = new Set(MERGE_MOVES.filter((m) => m.from === state && (!m.needs || facts[m.needs])).map((m) => m.on));
   return OFFER_ORDER.filter((id) => offered.has(id)).map((id) => ({ id, ...ACTIONS[id] }));
 }

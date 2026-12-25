@@ -430,7 +430,7 @@ The author can review one file by ear, talking back as they listen. This is for 
 | **Configuring** | Intents wait and no merge exists | The waiting intents and the merge's parameters | Choose any or all intents, set the parameters, see the likely cost, start |
 | **Running** | A merge is in progress | The stage it is in, the round, the spend so far | Pause (at the next reasonable point) or cancel (after a warning) |
 | **Paused** | A merge has stopped and waits to be resumed | Why it paused and who has to act | Resume or cancel; for the Producer's pause, talk it over in the chat; review the last finished round, when there is one |
-| **Approving** | A merge has finished and waits for the author | A summary: what changed, how much is left to decide, cost, rounds; the notes, folded away | Review and accept, or abandon |
+| **Approving** | A merge has finished and waits for the author | A summary: what changed, how much is left to decide, cost, rounds; the notes, folded away | Review and accept, or abandon; continue merging, when the Producer wants another round |
 
 - The menu item is named **Merge your changes**. It shows the state, and it is marked when the merge needs the author's attention: any pause the author must act on, and Approving.
 - **Only one merge exists at a time.**
@@ -473,7 +473,8 @@ The author can review one file by ear, talking back as they listen. This is for 
   2. **Decisions**: everything the agents left open, from whichever agent, in one list without repeats. For each, the author does what is suggested, leaves it, or tells the Producer what to do. **What they ask for becomes an intent for the next merge.**
   3. **Save**: what saving will do, in plain words, then vNNNN.
 - What the author did not look at is accepted, and a decision they skipped is left as it is; the last step says how many of each.
-- There is no "merge again": the merge's own rounds improve its work before the author sees it, and anything after that is the next merge.
+- **Continue merging** is offered only when the Producer wants another round and a limit stopped it: the merge's budget, or the most rounds. The author sees what a round likely costs and gives a bigger budget; the next round then makes what the Producer still recommends, and the review starts over on its result, which always waits for the author. When the Producer is done, or stuck, it stops and there is nothing to continue.
+- There is no "merge again" for a merge that is done: what the author asks for in the review is the next merge.
 - **Abandon** asks first; it is the same as cancel.
 - **The notes** (the Producer's account, the choices it made under the author's delegations, what the checkers found and what became of it, candidates, sources, cost call by call) are folded under the summary, in sections with a one-line gist each. **Nothing in the notes needs the author**: whatever does is a decision in the review.
 
@@ -920,4 +921,6 @@ This appendix reproduces everything the author wrote during the design conversat
 > - I can abandon the merge, address some issue that stopped it so it can continue, or I can accept it.  I have a clear options to take each of those actions with some info about what I'm choosing.  And there's a notes section I can expand or collapse.
 > - if I accept a merge, i can review individual changes as diffs and easily work through the list of them - accepting or rejecting each one.  and I can review indiviual open decisions, givng the producer instructions on how I want to handle each of them.  these open decisions come from all the different agents and become intents for the next merge
 
-*Claude proposed dropping "Merge again", since open decisions now go to the next merge, and the author approved.*
+*Claude proposed dropping "Merge again", since open decisions now go to the next merge, and the author approved. On a merge that had stopped at its budget between rounds, the author then said:*
+
+> I wan the option to give the producer more merge money if it wants more. I want it to stop if it wants to stop.

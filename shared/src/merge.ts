@@ -18,9 +18,10 @@ export type MergeState = (typeof MERGE_STATES)[number];
 /**
  * What the author can do to a merge. Cancel and abandon are one action: both discard the agents'
  * work and keep the intents. `take_result`: a merge stopped in a later round goes to approval with
- * the last round it finished.
+ * the last round it finished. `continue`: a merge that a limit stopped while the Producer still
+ * wanted another round gets one, with a bigger budget.
  */
-export const MERGE_ACTIONS = ['start', 'pause', 'resume', 'take_result', 'abandon', 'accept'] as const;
+export const MERGE_ACTIONS = ['start', 'pause', 'resume', 'take_result', 'continue', 'abandon', 'accept'] as const;
 export type MergeActionId = (typeof MERGE_ACTIONS)[number];
 
 /**
@@ -124,7 +125,7 @@ export const MergeReviewSchema = z.object({
 });
 export type MergeReview = z.infer<typeof MergeReviewSchema>;
 
-/** More of the review; null takes an entry back. `mergeId` keeps an old page from answering a newer merge. */
+/** More of the review; null takes an entry back. `mergeId` is the review's own id, so an old page can't answer a newer result. */
 export const MergeReviewPatchSchema = z.object({
   mergeId: z.string(),
   changes: z.record(z.string(), MergeVerdictSchema.nullable()).optional(),

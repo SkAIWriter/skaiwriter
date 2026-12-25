@@ -1,10 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { requireModelKey } from '../agents/modelKey';
 import {
-  FIX_LEVELS,
   versionName,
   type ChangeSet,
-  type FixLevel,
   type MergeActionRequest,
   type MergeEstimate,
   type MergeParameters,
@@ -27,7 +25,7 @@ import { mergeRecord, savedParameters } from './mergeRecord';
 import { unitsOf } from './passages';
 import { decisionsOf, exclusionsOf, nameOf, reviewText } from './review';
 import { MERGE_PARAMETERS, MERGE_WORK } from '../projects/folders';
-import { acceptable, ChangeSetError, ensurePending, fixesRequest, hasResult, mergeStateOf, putAwayMerge, readPending, updatePending, waitingIntents, withPending, writePending } from './service';
+import { acceptable, ChangeSetError, ensurePending, fixesRequest, hasResult, levelOf, mergeFacts, mergeStateOf, producerWants, reviewIdOf, putAwayMerge, readPending, updatePending, waitingIntents, withPending, writePending } from './service';
 
 const log = createLogger('Merge');
 
@@ -44,7 +42,7 @@ export async function performMergeAction(store: ProjectStore, req: MergeActionRe
     const from = mergeStateOf(cs, store.projectId);
     // The table decides; this throws for a move it doesn't have (e.g. resuming a merge that isn't paused).
     move(from, req.action, !!cs && waitingIntents(cs).length > 0);
-    if (req.action === 'start' || req.action === 'resume') requireModelKey();
+    if (req.action === 'start' || req.action === 'resume' || req.action === 'continue') requireModelKey();
     switch (req.action) {
       case 'start':
         return start(store, req);
@@ -56,6 +54,8 @@ export async function performMergeAction(store: ProjectStore, req: MergeActionRe
         return abandon(store);
       case 'accept':
         return accept(store);
+      case 'continue':
+        return continueMerge(store, req.parameters);
       case 'take_result':
         return takeResult(store);
     }
@@ -78,7 +78,8 @@ export async function estimateAction(store: ProjectStore, req: Pick<MergeActionR
   const likely = round.likelyUsd ?? round.usd;
   // The budget covers the whole merge: what it has spent already, and the rounds still to run.
   const sofar = cs?.merge && req.action !== 'start' ? spent - cs.merge.startSpentUsd : 0;
-  const rounds = req.action === 'resume' ? Math.max(1, parameters.maxRounds - (cs?.merge?.round ?? 1) + 1) : parameters.maxRounds;
+  // Continuing buys one more round; the author can give more.
+  const rounds = req.action === 'continue' ? 1 : req.action === 'resume' ? Math.max(1, parameters.maxRounds - (cs?.merge?.round ?? 1) + 1) : parameters.maxRounds;
   return {
     likelyUsd: likely,
     mostUsd: round.usd,
@@ -199,10 +200,35 @@ async function takeResult(store: ProjectStore): Promise<void> {
   if (await store.exists(MERGE_WORK)) await store.removeAssistant(MERGE_WORK);
 }
 
+/** A limit stopped the merge while the Producer wanted another round, and the author pays for it: the same rounds go on. */
+async function continueMerge(store: ProjectStore, parameters?: MergeParameters): Promise<void> {
+  const total = (await costSummary(store, await store.readMeta())).totalUsd;
+  const round = await estimateMerge(store);
+  const next = round.likelyUsd ?? round.usd;
+  await updatePending(store, (cs) => {
+    const { merge, proposal } = cs;
+    if (!merge || !proposal || !mergeFacts(cs).wantsMore) throw new ChangeSetError('The Producer does not want another round, so there is nothing to continue.');
+    const p = parameters ?? merge.parameters;
+    const spent = total - merge.startSpentUsd;
+    // The rule that ends the rounds (`roundOutcome`): below this it would stop again at once.
+    if (spent + next > p.budgetUsd) {
+      throw new ChangeSetError(`The merge has spent $${spent.toFixed(2)}, and another round is about $${next.toFixed(2)}. Give it a budget of at least $${(Math.ceil((spent + next) * 100) / 100).toFixed(2)} to go on.`);
+    }
+    askNextRound(cs, merge, proposal);
+    // The author was about to review a result, so the new one waits for them too, even in a merge set to accept by itself.
+    merge.parameters = { ...p, maxRounds: Math.max(p.maxRounds, merge.round), atEnd: 'wait' };
+    merge.ended = '';
+    merge.pauseRequested = false;
+    // It was about the result this round replaces.
+    merge.review = { changes: {}, decisions: {} };
+  });
+  launch(store);
+}
+
 /** Keep what the author decides as they review a finished merge (spec §10.4), so they can leave and come back. */
 export async function saveReview(store: ProjectStore, patch: MergeReviewPatch): Promise<MergeRecord> {
   const cs = await updatePending(store, (c) => {
-    if (mergeStateOf(c, store.projectId) !== 'approving' || !c.merge || !c.proposal || c.merge.id !== patch.mergeId) {
+    if (mergeStateOf(c, store.projectId) !== 'approving' || !c.merge || !c.proposal || reviewIdOf(c.merge) !== patch.mergeId) {
       throw new ChangeSetError('This merge is no longer waiting for your review.');
     }
     const keep = <T>(into: Record<string, T>, more: Record<string, T | null> | undefined, known: Set<string>) => {
@@ -341,23 +367,14 @@ export function budgetReached(parameters: MergeParameters, spentUsd: number, at:
   return spentUsd >= parameters.budgetUsd && !at.onlyWriteUpLeft;
 }
 
-function rank(level: FixLevel): number {
-  return FIX_LEVELS.indexOf(level);
-}
-
-/** How serious a proposal's open recommendations are; an older proposal never rated them, so they count as serious. */
-function levelOf(proposal: Proposal): FixLevel {
-  return proposal.proposedFixes.length ? (proposal.fixesLevel ?? 'major') : 'none';
-}
-
 /** What comes after a round: another round, approval, or accepting by itself. With why, in plain words. */
 export async function roundOutcome(o: { merge: MergeRun; proposal: Proposal; spentUsd: number; nextRoundUsd: () => Promise<number> }): Promise<{ next: 'again' | 'approve' | 'accept'; ended: string }> {
   const { merge, proposal } = o;
   const p = merge.parameters;
   const level = levelOf(proposal);
-  const before = merge.seen.at(-2);
+  const wants = producerWants(merge, proposal);
   const rounds = `${merge.round} round${merge.round === 1 ? '' : 's'}`;
-  if (rank(level) <= rank(p.stopAt)) {
+  if (wants === 'done') {
     const left = level === 'none' ? 'no recommendations are left' : `the recommendations left are ${level}`;
     if (p.atEnd === 'wait') return { next: 'approve', ended: `Done after ${rounds}: ${left}.` };
     const needsYou = [
@@ -367,13 +384,11 @@ export async function roundOutcome(o: { merge: MergeRun; proposal: Proposal; spe
     if (needsYou.length) return { next: 'approve', ended: `Done after ${rounds}: ${left}, but ${needsYou.join(' and ')}, so it waits for you instead of accepting.` };
     return { next: 'accept', ended: `Done after ${rounds}: ${left}, so it is being accepted, as you asked.` };
   }
-  // Stuck: the round was asked for fixes and every one comes back again. New recommendations are
-  // progress, however many: Circle Pond v0009 (2026-12-07) made both of round 1's moderate fixes,
-  // found two new moderate ones, and was stopped as "2 moderate → 2 moderate" with a round left.
-  if (p.stopWhenStuck && before && before.fixes > 0 && proposal.repeatedFixes >= before.fixes) {
+  if (wants === 'stuck') {
+    const asked = merge.seen.at(-2)?.fixes ?? 0;
     return {
       next: 'approve',
-      ended: `Stopped after ${rounds} because it stopped improving: it was asked for ${before.fixes} fix${before.fixes === 1 ? '' : 'es'}, and ${proposal.repeatedFixes === 1 ? 'it is' : 'all of them are'} recommended again.`,
+      ended: `Stopped after ${rounds} because it stopped improving: it was asked for ${asked} fix${asked === 1 ? '' : 'es'}, and ${proposal.repeatedFixes === 1 ? 'it is' : 'all of them are'} recommended again.`,
     };
   }
   if (merge.round >= p.maxRounds) return { next: 'approve', ended: `Stopped after ${rounds}, the most you allowed: the recommendations left are still ${level}.` };
@@ -382,6 +397,16 @@ export async function roundOutcome(o: { merge: MergeRun; proposal: Proposal; spe
     return { next: 'approve', ended: `Stopped after ${rounds} to stay in budget: spent $${o.spentUsd.toFixed(2)} of $${p.budgetUsd.toFixed(2)}, and another round is about $${next.toFixed(2)}.` };
   }
   return { next: 'again', ended: '' };
+}
+
+/**
+ * Set up the next round. It asks for this round's recommendations only: earlier rounds' are done,
+ * or are in this list again. Left in, round 3 of Project N's first merge was asked for round 1's 14 as well.
+ */
+function askNextRound(cs: ChangeSet, merge: MergeRun, proposal: Proposal): void {
+  cs.comments = cs.comments.filter((x) => x.from !== 'fixes');
+  cs.comments.push({ at: new Date().toISOString(), from: 'fixes', text: fixesRequest(proposal) });
+  merge.round += 1;
 }
 
 /** Save the round's proposal and decide what comes next. */
@@ -407,11 +432,7 @@ async function afterRound(store: ProjectStore, mergeId: string, proposal: Propos
     } });
     next = outcome.next;
     if (next === 'again') {
-      // The next round asks for this round's recommendations only: earlier rounds' are done, or are
-      // in this list again. Left in, round 3 of Project N's first merge was asked for round 1's 14 as well.
-      cs.comments = cs.comments.filter((x) => x.from !== 'fixes');
-      cs.comments.push({ at: new Date().toISOString(), from: 'fixes', text: fixesRequest(proposal) });
-      merge.round += 1;
+      askNextRound(cs, merge, proposal);
       return;
     }
     if (next === 'approve') move(mergeStateOf(cs, store.projectId), 'finished', true);

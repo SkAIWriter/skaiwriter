@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { ChangeSetSchema, type ChangeSet, type Intent, type MergeParameters, type MergeState, type Proposal } from '@skai/shared';
-import { move } from './mergeMoves';
+import { ChangeSetSchema, FIX_LEVELS, type ChangeSet, type FixLevel, type Intent, type MergeParameters, type MergeRun, type MergeState, type Proposal } from '@skai/shared';
+import { move, type MergeFacts } from './mergeMoves';
 import type { ProjectStore } from '../projects/projectStore';
 import { CHANGESET_ARCHIVE_DIR, MERGE_WORK, PENDING_CHANGESET, SAUCE_DIR, VERSION_CHANGESET, VERSION_DRAFT, VERSION_PROVENANCE, VERSION_SAUCE, versionDir } from '../projects/folders';
 import { readAuthorizations, readDraft, readSauce, type FileMap } from '../projects/content';
@@ -52,6 +52,36 @@ export function waitingIntents(cs: ChangeSet): Intent[] {
 /** The merge has a finished round whose result the author could take, even if a later round stopped. */
 export function hasResult(cs: ChangeSet | null): boolean {
   return !!cs?.proposal && cs.merge?.phase === 'merging';
+}
+
+/** How serious a proposal's open recommendations are; an older proposal never rated them, so they count as serious. */
+export function levelOf(proposal: Proposal): FixLevel {
+  return proposal.proposedFixes.length ? (proposal.fixesLevel ?? 'major') : 'none';
+}
+
+/**
+ * Whether the Producer is done, stuck, or wants another round, limits aside. One answer for both
+ * who ask: the engine between rounds, and the page's offer to go on with a bigger budget.
+ *
+ * Stuck: the round was asked for fixes and every one comes back again. New recommendations are
+ * progress, however many: Circle Pond v0009 (2026-12-07) made both of round 1's moderate fixes,
+ * found two new moderate ones, and was stopped as "2 moderate → 2 moderate" with a round left.
+ */
+export function producerWants(merge: MergeRun, proposal: Proposal): 'done' | 'stuck' | 'more' {
+  if (FIX_LEVELS.indexOf(levelOf(proposal)) <= FIX_LEVELS.indexOf(merge.parameters.stopAt)) return 'done';
+  const before = merge.seen.at(-2);
+  return merge.parameters.stopWhenStuck && before && before.fixes > 0 && proposal.repeatedFixes >= before.fixes ? 'stuck' : 'more';
+}
+
+/** What the page's offers depend on besides the state. */
+export function mergeFacts(cs: ChangeSet | null): MergeFacts {
+  const more = cs?.merge?.phase === 'merging' && cs.proposal ? producerWants(cs.merge, cs.proposal) === 'more' : false;
+  return { hasResult: hasResult(cs), wantsMore: more };
+}
+
+/** One result's review: a merge that goes on for another round gets a new one, so an old page can't answer it. */
+export function reviewIdOf(merge: MergeRun): string {
+  return `${merge.id}-${merge.round}`;
 }
 
 /** The merge's rounds are over and it waits for approval. */

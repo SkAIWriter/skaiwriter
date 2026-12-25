@@ -146,6 +146,12 @@ export const APPROVING: MergeRecord = {
   ],
 };
 
+/** Stopped at its budget with the Producer wanting another round. */
+export const WANTS_MORE: MergeRecord = {
+  ...APPROVING,
+  actions: ACTIONS.approving.flatMap((a): MergeAction[] => (a.id === 'accept' ? [a, { id: 'continue', inputs: ['parameters'], asksFirst: false, costs: true }] : [a])),
+};
+
 /** Every sample, by name, for tests that run over all of them. */
 export const ALL_SAMPLES: [string, MergeRecord][] = [
   ['not merging', NOT_MERGING],
@@ -154,4 +160,5 @@ export const ALL_SAMPLES: [string, MergeRecord][] = [
   ...Object.entries(PAUSED).map(([code, r]): [string, MergeRecord] => [`paused: ${code}`, r]),
   ['paused: with a finished round to take', PAUSED_WITH_RESULT],
   ['approving', APPROVING],
+  ['approving: the Producer wants another round', WANTS_MORE],
 ];

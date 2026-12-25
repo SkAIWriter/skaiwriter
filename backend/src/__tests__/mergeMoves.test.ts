@@ -21,6 +21,9 @@ function reachable(from: MergeState): Set<MergeState> {
   return seen;
 }
 
+/** Every offer a state can make. */
+const ALL = { hasResult: true, wantsMore: true };
+
 describe('merge moves (spec §10.4)', () => {
   it('reaches every state from Configuring, and gets back to no merge from each', () => {
     expect([...reachable('configuring')].sort()).toEqual([...MERGE_STATES].sort());
@@ -41,7 +44,7 @@ describe('merge moves (spec §10.4)', () => {
 
   it('offers each action exactly where the table has its move', () => {
     for (const state of MERGE_STATES) {
-      const offered = actionsIn(state).map((a) => a.id);
+      const offered = actionsIn(state, ALL).map((a) => a.id);
       const inTable = MERGE_MOVES.filter((m) => m.from === state && (MERGE_ACTIONS as readonly string[]).includes(m.on)).map((m) => m.on);
       expect([...offered].sort(), state).toEqual([...inTable].sort());
     }
@@ -49,7 +52,7 @@ describe('merge moves (spec §10.4)', () => {
 
   it('keeps the author in control: a merge that exists can always be abandoned, and abandoning keeps the intents', () => {
     for (const state of ['running', 'paused', 'approving'] as const) {
-      const abandon = actionsIn(state).find((a) => a.id === 'abandon');
+      const abandon = actionsIn(state, ALL).find((a) => a.id === 'abandon');
       expect(abandon?.asksFirst, state).toBe(true);
       expect(move(state, 'abandon', true)).toBe('configuring');
     }
@@ -57,24 +60,26 @@ describe('merge moves (spec §10.4)', () => {
 
   it('means resumable when it says paused, and pausable when it says running', () => {
     expect(move('paused', 'resume', true)).toBe('running');
-    expect(actionsIn('running').map((a) => a.id)).toEqual(['pause', 'abandon']);
+    expect(actionsIn('running', ALL).map((a) => a.id)).toEqual(['pause', 'abandon']);
     expect(move('running', 'pause', true)).toBe('running');
     expect(move('running', 'paused', true)).toBe('paused');
   });
 
   it('offers accept and abandon at approval, in that order', () => {
-    expect(actionsIn('approving').map((a) => a.id)).toEqual(['accept', 'abandon']);
+    expect(actionsIn('approving', { hasResult: true, wantsMore: false }).map((a) => a.id)).toEqual(['accept', 'abandon']);
+    // Only a Producer that wants another round can be given one.
+    expect(actionsIn('approving', { hasResult: true, wantsMore: true }).map((a) => a.id)).toEqual(['accept', 'continue', 'abandon']);
   });
 
   it('offers a stopped merge its last finished round, only when there is one', () => {
-    expect(actionsIn('paused', true).map((a) => a.id)).toEqual(['resume', 'take_result', 'abandon']);
-    expect(actionsIn('paused', false).map((a) => a.id)).toEqual(['resume', 'abandon']);
+    expect(actionsIn('paused', { hasResult: true, wantsMore: false }).map((a) => a.id)).toEqual(['resume', 'take_result', 'abandon']);
+    expect(actionsIn('paused', { hasResult: false, wantsMore: false }).map((a) => a.id)).toEqual(['resume', 'abandon']);
     expect(move('paused', 'take_result', true)).toBe('approving');
   });
 
   it('says so before anything that calls a model', () => {
     for (const id of ['start', 'resume'] as const) {
-      const action = MERGE_STATES.flatMap((s) => actionsIn(s)).find((a) => a.id === id);
+      const action = MERGE_STATES.flatMap((s) => actionsIn(s, ALL)).find((a) => a.id === id);
       expect(action?.costs, id).toBe(true);
     }
   });

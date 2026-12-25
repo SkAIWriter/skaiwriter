@@ -54,6 +54,7 @@ export const ACTION_WORDS: Record<MergeActionId, { label: string; detail: string
   start: { label: 'Start the merge', detail: 'The agents work through the chosen intents round by round, then wait for you.' },
   pause: { label: 'Pause', detail: 'Stops at the end of the stage in progress. Resuming goes on from there and pays nothing again.' },
   resume: { label: 'Resume', detail: 'Goes on from the last stage it finished. Finished work is not paid for again.' },
+  continue: { label: 'Continue merging', detail: 'The Producer wants another round, to make the changes it still recommends. Give the merge more money and it goes on; you then review the new result.' },
   take_result: { label: 'Review the last finished round', detail: 'Leaves the round that stopped, and takes the result of the one before it to your review.' },
   abandon: { label: 'Abandon the merge', detail: "Puts the agents' work away, with anything you decided in its review (a copy is archived). Your intents stay, ready for another merge. What it has cost is already spent." },
   accept: { label: 'Review and accept', detail: 'Go through each change and each open decision. Nothing is saved until the end, and you can stop and come back.' },

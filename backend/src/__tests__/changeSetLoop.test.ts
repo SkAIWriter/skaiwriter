@@ -663,6 +663,38 @@ describe('merge your changes (spec §10.4)', () => {
     expect(unmentioned?.settledBy).toBeUndefined();
   });
 
+  it('continues a merge its budget stopped, only while the Producer wants another round', async () => {
+    const { app, pid, store, chat, start, act, record, review } = await setup();
+    const levels = ['major', 'minor'];
+    let n = 0;
+    use({ 'producer_merge-summary': () => ({ summary: 'Done.', decisions: [], questions: [], proposedFixes: ['Say it was the BBC.'], fixesLevel: levels[n++] ?? 'minor' }) });
+    await chat('Make Jane older');
+    // Enough for the round (never paused inside it), not for a second.
+    const tight = { ...ONE_ROUND, maxRounds: 3, budgetUsd: 0.15, atEnd: 'accept' };
+    await start(tight);
+    const stopped = await record();
+    expect(stopped).toMatchObject({ state: 'approving', summary: { rounds: 1 } });
+    expect(stopped.summary?.ended).toContain('to stay in budget');
+    expect(stopped.actions.map((a) => a.id)).toEqual(['accept', 'continue', 'abandon']);
+    // The same budget would stop it again at once, so it is refused and nothing changes.
+    expect((await act({ action: 'continue' })).statusCode).toBe(409);
+    await review({ changes: { 'draft/chapter-01.md': { accept: true, reason: '' } } });
+
+    const estimate = (await app.inject({ method: 'POST', url: `/api/projects/${pid}/merge/estimate`, payload: { action: 'continue' } })).json<MergeEstimate>();
+    expect(estimate.suggestedBudgetUsd).toBeGreaterThan((stopped.summary?.costUsd ?? 0) + estimate.likelyUsd);
+    expect((await act({ action: 'continue', parameters: { ...tight, budgetUsd: estimate.suggestedBudgetUsd } })).statusCode).toBe(200);
+    const done = await record();
+    // Round 2 left only minor recommendations: the Producer is done, so there is nothing to continue.
+    // It waits for the author even though this merge was set to accept by itself.
+    expect(done).toMatchObject({ state: 'approving', summary: { rounds: 2 } });
+    expect(done.actions.map((a) => a.id)).toEqual(['accept', 'abandon']);
+    expect((await act({ action: 'continue', parameters: { ...tight, budgetUsd: 50 } })).statusCode).toBe(409);
+    expect((await readPending(store))?.comments.map((c) => c.text).join()).toContain('Say it was the BBC.');
+    // The review was of the first round's result: it starts over, and an old page can't answer the new one.
+    expect(done.review?.answers).toEqual({ changes: {}, decisions: {} });
+    expect((await review({ changes: { 'draft/chapter-01.md': { accept: false, reason: '' } } }, stopped.review?.mergeId)).statusCode).toBe(409);
+  });
+
   it('takes the last finished round of a merge that stopped in a later one', async () => {
     const { store, chat, start, act, record } = await setup();
     secondRound('Make it the BBC radio.', {
