@@ -17,9 +17,9 @@ import { AgentsPanel } from '../components/AgentsPanel';
 import { JobsMenu } from '../components/Jobs';
 import { GitHubDialog, GitHubFlag, useNewerOnOpen } from '../components/GitHub';
 import { useUnsavedPaths } from '../lib/drafts';
-import { useRefreshOnChange } from '../lib/followChanges';
+import { useMergeSaved, useRefreshOnChange } from '../lib/followChanges';
 import { ViewpointDialog } from '../components/ViewpointDialog';
-import { Badge, Button, ErrorNote, usd } from '../components/ui';
+import { Badge, Button, Dialog, ErrorNote, usd } from '../components/ui';
 import { useRememberedFlag, useRememberedNumber } from '../lib/remembered';
 import { ResizeHandle } from '../components/ResizeHandle';
 import { ProjectHome } from '../components/ProjectHome';
@@ -67,6 +67,13 @@ export function ProjectScreen() {
   const tree = useQuery({ queryKey: ['tree', pid], queryFn: () => api.tree(pid) });
   // A new version (an accepted merge) adds files the tree has not loaded yet.
   useRefreshOnChange(project.data?.latestVersion, tree.refetch);
+  // What the finished merge says it saved, until the author has read it.
+  const [saved, setSaved] = useState<{ pid: string; notice: string } | null>(null);
+  useMergeSaved(pid, project.data?.merge, (m) => setSaved({ pid, notice: m.notice }));
+  const closeSaved = () => {
+    setSaved(null);
+    setView(HOME_VIEW);
+  };
 
   const pendingPaths = useMemo(
     () => new Set((project.data?.changeSet?.intents ?? []).filter((i) => !i.dropped && i.path).map((i) => i.path ?? '')),
@@ -224,6 +231,19 @@ export function ProjectScreen() {
         )}
       </div>
 
+      {saved?.pid === pid && (
+        <Dialog
+          title="Success"
+          onClose={closeSaved}
+          footer={
+            <Button variant="primary" onClick={closeSaved}>
+              OK
+            </Button>
+          }
+        >
+          <p className="text-sm">Your merge is complete. {saved.notice}</p>
+        </Dialog>
+      )}
       {settingsOpen && p && <ProjectSettings pid={pid} project={p} onClose={() => setSettingsOpen(false)} />}
       {gitHubOpen && <GitHubDialog pid={pid} onClose={() => setGitHubOpen(false)} />}
       {viewpointOpen && (

@@ -503,7 +503,7 @@ The author can review one file by ear, talking back as they listen. This is for 
 - **Cancelling a running merge anywhere** (the page, or the Tasks menu) is abandoning it.
 - **Problems it met and got past**, in the summary, are pauses for a service, the connection or an unexpected failure that were resumed. A question or the author's own pause is not one.
 - **A new or composed chapter rejected whole holds back the sauce the merge added from the final draft**, since that sauce may describe the rejected words. It comes back too, as an intent: bring sauce up to date with the chapters that were kept. For a smaller rejection the sauce stays, and the intent asks the next merge to correct it.
-- **After accepting**, the page says what happened: "Saved as vNNNN", or "Nothing changed, so no new version was saved".
+- **After accepting**, the page says what happened: "Saved as vNNNN", or "Nothing changed, so no new version was saved". When a version was saved, a "Success" dialog says so wherever the author is in the project, and closing it goes to the project's home page.
 - A proposal made before this page existed is shown as a merge waiting for approval.
 
 #### Changing it
@@ -924,3 +924,7 @@ This appendix reproduces everything the author wrote during the design conversat
 *Claude proposed dropping "Merge again", since open decisions now go to the next merge, and the author approved. On a merge that had stopped at its budget between rounds, the author then said:*
 
 > I wan the option to give the producer more merge money if it wants more. I want it to stop if it wants to stop.
+
+*And on 2026-12-26, about a merge that is complete:*
+
+> at the end of a merge when its finally complete give me a modal "success" with an OK box... and take me back to the home page
