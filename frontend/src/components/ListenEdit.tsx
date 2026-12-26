@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Mic, Pause, Play, RotateCcw, SkipBack, Square } from 'lucide-react';
 import type { ListenAction, ListenCommand, ListenEndReason, ListenStarted, ListenState, NarrationEvent } from '@skai/shared';
 import { api } from '../api/client';
+import { applyAudioOutput } from '../lib/audioOutput';
 import { openVoiceCall, type VoiceCall } from '../lib/voiceCall';
 import { useRememberedFlag } from '../lib/remembered';
 import { costText, SpeedPicker, useRememberedSpeed, useVoiceChoice, VoicePicker } from './ReadAloud';
@@ -90,6 +91,7 @@ function ListenDialog({ pid, path, onClose, onOpenMerge }: { pid: string; path: 
       setNarration('loading');
       try {
         const url = await urlFor(p);
+        await applyAudioOutput(audio.current);
         if (seq !== lastSeq.current) return;
         const a = audio.current;
         a.src = url;

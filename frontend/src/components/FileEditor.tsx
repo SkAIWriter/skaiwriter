@@ -6,6 +6,7 @@ import { EditorView } from '@codemirror/view';
 import { api } from '../api/client';
 import { Badge, Button, ErrorNote } from './ui';
 import { readUnsaved, writeUnsaved } from '../lib/drafts';
+import { AudioPlayer } from './AudioPlayer';
 import { ReadAloud, SpeedPicker, useRememberedSpeed } from './ReadAloud';
 import { ListenEdit } from './ListenEdit';
 import { PictureDialog, StoryMarkdown, usePictureThumbnails } from './Pictures';
@@ -63,24 +64,11 @@ export function FileEditor({ pid, path, onOpenMerge }: { pid: string; path: stri
 function AudioFileView({ pid, path }: { pid: string; path: string }) {
   const url = api.audioUrl(pid, path);
   const [speed, setSpeed] = useRememberedSpeed();
-  const audio = useRef<HTMLAudioElement>(null);
-  useEffect(() => {
-    if (audio.current) audio.current.playbackRate = speed;
-  }, [speed, path]);
   const fileName = path.split('/').pop() ?? 'audio.mp3';
   return (
     <div className="max-w-2xl space-y-4 p-6 text-sm">
       <code className="block font-mono text-xs text-muted">{path}</code>
-      <audio
-        key={path}
-        ref={audio}
-        controls
-        src={url}
-        className="w-full"
-        onLoadedMetadata={(e) => {
-          e.currentTarget.playbackRate = speed;
-        }}
-      />
+      <AudioPlayer src={url} speed={speed} />
       <SpeedPicker speed={speed} onChange={setSpeed} />
       <div className="flex gap-4">
         <a className="text-accent hover:underline" href={url} target="_blank" rel="noopener">

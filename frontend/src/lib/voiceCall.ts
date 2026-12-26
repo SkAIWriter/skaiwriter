@@ -1,3 +1,5 @@
+import { applyAudioOutput } from './audioOutput';
+
 /**
  * The browser's half of a realtime voice call: the microphone goes up and the voice
  * comes down over WebRTC. The backend sets the call up (the offer goes to it, never a
@@ -19,6 +21,7 @@ export async function openVoiceCall(connect: (offerSdp: string) => Promise<strin
   const voice = new Audio();
   voice.autoplay = true;
   voice.setAttribute('playsinline', '');
+  await applyAudioOutput(voice);
   pc.ontrack = (e) => {
     voice.srcObject = e.streams[0] ?? null;
   };

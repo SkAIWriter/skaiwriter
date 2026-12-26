@@ -575,6 +575,7 @@ The author supplies API keys for a range of models and for a web search API; the
 | PDF generation | Builds | Output is a PDF of the current draft |
 
 - Keys are entered on the Config screen and stored in application config, never inside a project folder.
+- The Config screen also sets which device sound plays on (read-aloud, and Listen and edit). The choice is kept in the browser, since it belongs to one computer. If that device isn't connected, the system's default is used.
 - A key for any one model provider runs the whole tool: each provider has a default model, and an agent whose provider has no key uses another configured provider. When a step needs a model and no provider has a key, a dialog asks for one (any provider), then repeats the step; "Go back" cancels it, and nothing is recorded.
 - Input to the Producer is text only: typed by the author, or uploaded in files as text. There is no speech-to-text.
 - Proposed: uploads accept plain text and markdown directly, and Word or PDF files by extracting their text.

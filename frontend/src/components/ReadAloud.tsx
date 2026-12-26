@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, Headphones, Volume2 } from 'lucide-react';
 import type { SpeechEstimate } from '@skai/shared';
 import { api } from '../api/client';
+import { AudioPlayer } from './AudioPlayer';
 import { JobDetails } from './Jobs';
 import { Button, CapWarning, Dialog, ErrorNote, usd } from './ui';
 
@@ -140,9 +141,6 @@ function ReadAloudDialog({ pid, text, name, onClose }: { pid: string; text: stri
     gcTime: 0,
   });
   const [audioUrl, setAudioUrl] = useState<{ url: string; voice: string } | null>(null);
-  const audio = useRef<HTMLAudioElement>(null);
-  const speedRef = useRef(speed);
-  speedRef.current = speed;
   const speak = useMutation({
     mutationFn: (v: string) => api.speak(pid, text, v, name).then((blob) => ({ blob, voice: v })),
     onSuccess: ({ blob, voice: v }) => setAudioUrl({ url: URL.createObjectURL(blob), voice: v }),
@@ -150,18 +148,10 @@ function ReadAloudDialog({ pid, text, name, onClose }: { pid: string; text: stri
 
   useEffect(() => {
     if (!audioUrl) return undefined;
-    if (audio.current) {
-      audio.current.playbackRate = speedRef.current;
-      void audio.current.play();
-    }
     return () => {
       URL.revokeObjectURL(audioUrl.url);
     };
   }, [audioUrl]);
-
-  useEffect(() => {
-    if (audio.current) audio.current.playbackRate = speed;
-  }, [speed]);
 
   const chooseVoice = (v: string) => {
     choice.choose(v);
@@ -210,7 +200,7 @@ function ReadAloudDialog({ pid, text, name, onClose }: { pid: string; text: stri
         </p>
       )}
       {!audioUrl && <CapWarning show={e?.exceedsCap} />}
-      {audioUrl && <audio ref={audio} controls src={audioUrl.url} className="mt-3 w-full" />}
+      {audioUrl && <AudioPlayer src={audioUrl.url} speed={speed} autoPlay className="mt-3 w-full" />}
     </Dialog>
   );
 }
@@ -225,7 +215,6 @@ export function BookAudioDialog({ pid, onClose }: { pid: string; onClose: () => 
   const choice = useVoiceChoice();
   const { voice } = choice;
   const [speed, setSpeed] = useRememberedSpeed();
-  const audio = useRef<HTMLAudioElement>(null);
   const job = useQuery({
     queryKey: ['book-audio', pid],
     queryFn: () => api.bookAudio(pid),
@@ -244,9 +233,6 @@ export function BookAudioDialog({ pid, onClose }: { pid: string; onClose: () => 
       await qc.invalidateQueries({ queryKey: ['jobs', pid] });
     },
   });
-  useEffect(() => {
-    if (audio.current) audio.current.playbackRate = speed;
-  }, [speed, job.data?.path]);
 
   const j = job.data;
   const e = estimate.data;
@@ -292,18 +278,7 @@ export function BookAudioDialog({ pid, onClose }: { pid: string; onClose: () => 
       )}
       {j?.status === 'cancelled' && <p className="mt-3 text-sm text-muted">You cancelled it. Make it again to finish; the parts already made are kept.</p>}
       {j?.status === 'failed' && <p className="mt-3 text-sm text-danger">It stopped: {j.error}. Make it again to finish; the parts already made are kept.</p>}
-      {url && (
-        <audio
-          key={url}
-          ref={audio}
-          controls
-          src={url}
-          className="mt-3 w-full"
-          onLoadedMetadata={(ev) => {
-            ev.currentTarget.playbackRate = speed;
-          }}
-        />
-      )}
+      {url && <AudioPlayer src={url} speed={speed} className="mt-3 w-full" />}
     </Dialog>
   );
 }
