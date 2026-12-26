@@ -5,6 +5,7 @@ import { ArrowLeft } from 'lucide-react';
 import type { ProjectFields, ProjectState } from '@skai/shared';
 import { api } from '../api/client';
 import { moveUnsaved } from '../lib/drafts';
+import { AudioOutputPicker } from './AudioOutputPicker';
 import { FieldsForm } from './FieldsForm';
 import { Button, Dialog, ErrorNote, TextField, usd } from './ui';
 
@@ -75,6 +76,10 @@ export function ProjectSettings({ pid, project, onClose }: { pid: string; projec
         <TextField label="Alert at (USD)" value={alertUsd} onChange={setAlert} />
         <TextField label="Hard cap (USD)" value={capUsd} onChange={setCap} />
       </div>
+
+      <h3 className="mb-2 mt-6 text-sm font-semibold">Sound</h3>
+      <p className="mb-3 text-xs text-muted">For read-aloud, and Listen & edit. Kept in this browser as soon as you choose, for all your projects.</p>
+      <AudioOutputPicker />
       <div className="mt-3">
         <ErrorNote error={save.error} />
       </div>

@@ -16,8 +16,8 @@ export function TopBar({ children, end }: { children?: ReactNode; end?: ReactNod
         <HelpButton />
         <NavLink
           to="/config"
-          title="Config: AI keys and sound"
-          aria-label="Config"
+          title="Set AI keys"
+          aria-label="Set AI keys"
           className={({ isActive }) => `inline-flex h-7 w-7 items-center justify-center rounded-md ${isActive ? 'bg-sunken text-ink' : 'text-muted hover:bg-sunken hover:text-ink'}`}
         >
           <KeyRound size={15} />

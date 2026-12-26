@@ -91,7 +91,7 @@ A version holds `draft/`, its matching `sauce/` (the story's facts), `changeset.
 - Talk to the backend only through `api/client.ts`. Business rules are decided on the backend and shown by the UI.
 - The merge page (`components/merge/`) renders the `MergeRecord` only, through `MergeClient`; sample records for every state are in `__tests__/mergeSamples.ts`.
 - Menu items that are unavailable stay visible with a `disabledReason`. Hover help uses `InfoTip`.
-- Sound plays through `AudioPlayer`, or calls `applyAudioOutput` (`lib/audioOutput.ts`) first: the device chosen in Config.
+- Sound plays through `AudioPlayer`, or calls `applyAudioOutput` (`lib/audioOutput.ts`) first: the device chosen in the project settings, kept per browser.
 - Unsaved editor text is kept per project and file in localStorage (`lib/drafts.ts`).
 - Effects use block bodies (Chrome's `scrollIntoView` returns a Promise).
 

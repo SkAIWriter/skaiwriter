@@ -5,7 +5,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ConfigKey, ConfigUpdate } from '@skai/shared';
 import { PROVIDERS } from '../lib/providers';
 import { api } from '../api/client';
-import { AudioOutputPicker } from '../components/AudioOutputPicker';
 import { TopBar } from '../components/TopBar';
 import { Badge, Button, ErrorNote, TextField } from '../components/ui';
 
@@ -29,7 +28,7 @@ export function ConfigScreen() {
   return (
     <div className="flex h-full flex-col">
       <TopBar>
-        <span className="text-sm text-muted">/ Config</span>
+        <span className="text-sm text-muted">/ AI keys</span>
       </TopBar>
       <main className="mx-auto w-full max-w-2xl flex-1 overflow-y-auto px-4 py-8">
         <button
@@ -40,9 +39,9 @@ export function ConfigScreen() {
         >
           <ArrowLeft size={15} /> Back
         </button>
-        <h1 className="text-xl font-semibold">Config</h1>
+        <h1 className="text-xl font-semibold">AI keys</h1>
         <p className="mt-1 text-sm text-muted">
-          AI keys are saved to <code className="font-mono">.env</code> in the SkAIWriter folder, never inside a project. Leave a key
+          Keys are saved to <code className="font-mono">.env</code> in the SkAIWriter folder, never inside a project. Leave a key
           blank to keep the current one.
         </p>
         {config.data && (
@@ -53,11 +52,6 @@ export function ConfigScreen() {
         <ErrorNote error={config.error ?? save.error} />
 
         <section className="mt-6 space-y-4">
-          <div className="rounded-lg border border-line bg-surface p-4">
-            <h2 className="font-medium">Sound</h2>
-            <p className="mb-3 mt-1 text-sm text-muted">For read-aloud, and Listen & edit. Kept in this browser, and used from the next thing you play.</p>
-            <AudioOutputPicker />
-          </div>
           {PROVIDERS.map((p) => {
             const status = config.data?.providers.find((s) => s.id === p.id);
             return (

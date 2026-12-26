@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { applyAudioOutput } from '../lib/audioOutput';
 
-/** The one player for made audio: at the author's speed, on the device they chose in Config. */
+/** The one player for made audio: at the author's speed, on the device they chose in the project settings. */
 export function AudioPlayer({ src, speed, autoPlay = false, className = 'w-full' }: { src: string; speed: number; autoPlay?: boolean; className?: string }) {
   const audio = useRef<HTMLAudioElement>(null);
   useEffect(() => {

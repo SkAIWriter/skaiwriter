@@ -54,6 +54,7 @@ afterEach(cleanup);
 describe('project settings', () => {
   it('saves the fields and does not rename when the name is unchanged', async () => {
     show();
+    expect(screen.getByRole('heading', { name: 'Sound' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(closed).toBe(true));
     expect(calls).toEqual(['fields old-pid']);
