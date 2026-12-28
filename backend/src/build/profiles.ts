@@ -164,4 +164,12 @@ export async function saveLayout(store: ProjectStore, slug: string, layout: PdfL
   await store.writeAssistant(file(slug, 'layout.json'), layoutChoicesFile(layout));
 }
 
+/** Draft files were renamed: each profile's list of files to leave out follows. */
+export async function renameInLayouts(store: ProjectStore, rename: (names: string[]) => string[]): Promise<void> {
+  for (const { slug } of await listProfiles(store)) {
+    const layout = await readLayout(store, slug);
+    if (layout?.leaveOut.length) await saveLayout(store, slug, { ...layout, leaveOut: rename(layout.leaveOut) });
+  }
+}
+
 export class ProfileError extends Error {}

@@ -566,6 +566,17 @@ The author can review one file by ear, talking back as they listen. This is for 
 - **A PDF or audiobook made before the choice changed is out of date.** It isn't put in the zip or shown as ready until it is made again.
 - The authorship report still covers every file: it is the record of the whole version, written once when it is saved.
 
+### 10.9 Renaming draft files
+
+*Must (2026-12-28, Appendix A.20).* File names set the order of the book, so renaming is also how the author reorders chapters.
+
+- **"Rename files" lists every file of the latest draft with its name to edit, and shows the order the book will have.** All the renames are made at once, so two chapters can swap names.
+- **No agent runs.** The same text is saved at once as the next version under the new names. Older versions keep theirs. Headings inside the files, and whether the story still holds together, are the author's to look after.
+- **What the project keeps by file name follows:** waiting edits, unsaved typing, "Included in Publication", and the files a PDF profile leaves out.
+- **The authorship report records a rename as a rename,** and follows each file's history back past it.
+- **A request to bring sauce's chapter numbers up to date** is left for the next full merge, unless the author unticks it.
+- It is refused while a merge is in progress, for a name that is taken or that can't be a file name, and when a newer version was saved meanwhile.
+
 ## 11. Tracing and cost
 
 Every API call a project makes is recorded in its trace folder in OpenTelemetry (OTEL) format, alongside a running estimate of the AI cost incurred on the project.
@@ -957,3 +968,9 @@ This appendix reproduces everything the author wrote during the design conversat
 *Context: 2026-12-28.*
 
 > I want a third merge option which is just to promote the content as-is, no agent edits
+
+### A.20 Renaming draft files
+
+*Context: 2026-12-28. The author agreed that a rename saves a version at once, and that a request to update sauce is ticked by default.*
+
+> lets do a rename option on the draft files. first, what would that look like as a code operation, ie no agents (so its up to the writer to ensure continuity etc.)

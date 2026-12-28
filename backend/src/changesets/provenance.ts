@@ -107,6 +107,10 @@ async function humanInputs(store: ProjectStore, cs: ChangeSet, traceCalls: Model
   for (const c of cs.comments) {
     inputs.push({ kind: 'comment', ref: c.authorRef ?? '', sha256: c.authorRef ? await hashRef(store, c.authorRef) : MISSING, at: c.at, summary: c.text, intentIds: [], verbatimWords: 0 });
   }
+  if (cs.renames) {
+    const n = cs.renames.files.length;
+    inputs.push({ kind: 'fields', ref: cs.renames.authorRef, sha256: await hashRef(store, cs.renames.authorRef), at: cs.createdAt, summary: `Renamed ${n} draft file${n === 1 ? '' : 's'}`, intentIds: [], verbatimWords: 0 });
+  }
   return inputs.sort((a, b) => a.at.localeCompare(b.at));
 }
 
@@ -282,6 +286,7 @@ export async function buildProvenance(store: ProjectStore, o: BuildOptions): Pro
     },
     sources: { web, uploads },
     files,
+    renames: cs.renames?.files ?? [],
     runPath: proposal?.runPath ?? '',
     ...(proposal?.traceId ? { traceId: proposal.traceId } : {}),
   });
@@ -410,6 +415,18 @@ function modelRoles(records: VersionProvenance[]): Map<string, Set<string>> {
   return roles;
 }
 
+/** The version that last changed a file's text, and the file there, followed back through the author's renames. */
+function lastChanged(records: VersionProvenance[], path: string): { version: number; file: VersionFile } | null {
+  let name = path;
+  for (const r of [...records].reverse()) {
+    const file = r.files.find((f) => f.path === name && f.changed);
+    if (file) return { version: r.version, file };
+    const was = r.renames.find((x) => `${DRAFT_PREFIX}${x.to}` === name);
+    if (was) name = `${DRAFT_PREFIX}${was.from}`;
+  }
+  return null;
+}
+
 export async function renderAuthorship(store: ProjectStore, records: VersionProvenance[], problems: string[]): Promise<string> {
   const latest = records[records.length - 1];
   if (!latest) return '';
@@ -433,7 +450,6 @@ export async function renderAuthorship(store: ProjectStore, records: VersionProv
   const shares = draftFiles.map((f) => ({ f, percent: overlapPercent(content[f.path] ?? '', authorTexts) }));
   const totalWords = draftFiles.reduce((n, f) => n + f.words, 0);
   const overall = totalWords ? Math.round(shares.reduce((n, s) => n + s.percent * s.f.words, 0) / totalWords) : 0;
-  const lastChanged = (path: string) => [...records].reverse().find((r) => r.files.some((f) => f.path === path && f.changed));
 
   const lines: string[] = [
     `# Authorship report: ${title}, version ${latest.version}`,
@@ -455,9 +471,9 @@ export async function renderAuthorship(store: ProjectStore, records: VersionProv
     // A list, not a table, so the report reads the same in any Markdown viewer.
     shares
       .map(({ f, percent }) => {
-        const r = lastChanged(f.path);
-        const by = r?.files.find((x) => x.path === f.path)?.writtenBy ?? [];
-        return `- **${f.path.slice(DRAFT_PREFIX.length)}**: ${f.words} words · about ${percent}% the author's wording · last changed in ${r ? `v${r.version}` : 'an earlier version'} · written by ${by.join(', then ') || 'not recorded'}`;
+        const last = lastChanged(records, f.path);
+        const by = last?.file.writtenBy ?? [];
+        return `- **${f.path.slice(DRAFT_PREFIX.length)}**: ${f.words} words · about ${percent}% the author's wording · last changed in ${last ? `v${last.version}` : 'an earlier version'} · written by ${by.join(', then ') || 'not recorded'}`;
       })
       .join('\n'),
     '## Version history',
@@ -483,6 +499,7 @@ export async function renderAuthorship(store: ProjectStore, records: VersionProv
     }
     const changed = r.files.filter((f) => f.changed);
     if (changed.length) block.push(`**Files changed**\n${changed.map((f) => `- ${f.path}${f.writtenBy.length ? ` — ${f.writtenBy.join(', then ')}` : ''}${f.authorSharePercent !== null ? ` · ~${f.authorSharePercent}% author wording` : ''}`).join('\n')}`);
+    if (r.renames.length) block.push(`**Files renamed by the author, with their text unchanged**\n${r.renames.map((f) => `- ${f.from} → ${f.to}`).join('\n')}`);
     if (r.sources.web.length) block.push(`**Web sources** (cited first)\n${[...r.sources.web].sort((a, b) => (a.use === b.use ? 0 : a.use === 'cited' ? -1 : 1)).map((w) => `- ${w.use}: ${w.title ? `${w.title} — ` : ''}${w.url}${w.query ? ` (search: "${w.query}")` : ''}`).join('\n')}`);
     if (r.sources.uploads.length) block.push(`**Uploaded documents**\n${r.sources.uploads.map((u) => `- ${u.use === 'integrated' ? 'integrated' : 'voice comparison only'}: \`${u.ref}\` · sha256 ${shortHash(u.sha256)}`).join('\n')}`);
     const rules = authorizationRules(r.human.delegations);

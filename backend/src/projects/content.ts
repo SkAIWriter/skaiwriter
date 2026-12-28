@@ -65,7 +65,4 @@ export function renderFiles(title: string, files: FileMap): string {
   return `## ${title}\n\n${names.map((n) => `### ${n}\n\n${files[n]}`).join('\n\n')}`;
 }
 
-/** Natural sort, so chapter-2.md comes before chapter-10.md. */
-export function sortPaths(paths: string[]): string[] {
-  return [...paths].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-}
+export { sortPaths } from '@skai/shared';

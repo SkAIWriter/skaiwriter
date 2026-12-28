@@ -2,13 +2,14 @@ import { projectOverview } from '../projects/overview';
 import type { FastifyInstance } from 'fastify';
 import { projectLoader } from './projectLoader';
 import { z } from 'zod';
-import { MERGE_ACTIONS, MergeActionRequestSchema, MergeReviewPatchSchema, MergeParametersSchema, missingRequiredFields, ProjectFieldsSchema, type MergeChangeText, type MergeEstimate, type MergeRecord, type ProjectOverview, type ProjectState } from '@skai/shared';
+import { MERGE_ACTIONS, MergeActionRequestSchema, MergeReviewPatchSchema, MergeParametersSchema, missingRequiredFields, ProjectFieldsSchema, RenameDraftRequestSchema, type MergeChangeText, type MergeEstimate, type MergeRecord, type ProjectOverview, type ProjectState } from '@skai/shared';
 import type { Workspace } from '../projects/workspace';
 import { readCanvasFile, saveCanvasFile, uploadText } from '../projects/canvas';
 import { setInPublication } from '../projects/publication';
 import { readChat, sendChat } from '../producer/chat';
 import { estimateAction, performMergeAction, saveReview } from '../changesets/mergeControl';
 import { currentMergeRecord, mergeChangeText } from '../changesets/mergeRecord';
+import { renameDraftFiles } from '../changesets/renameDraft';
 import { readPending, setIntentDropped } from '../changesets/service';
 import { projectState } from '../changesets/projectState';
 import { researchFormatInBackground } from '../producer/formatResearch';
@@ -70,6 +71,8 @@ export function registerProjectRoutes(app: FastifyInstance, workspace: Workspace
     await setInPublication(await store(req.params.pid), body.path, body.included);
     return { ok: true };
   });
+
+  app.post<P>('/api/projects/:pid/draft/rename', async (req) => ({ version: await renameDraftFiles(await store(req.params.pid), RenameDraftRequestSchema.parse(req.body)) }));
 
   app.post<P>('/api/projects/:pid/upload', async (req) => {
     const body = UploadBody.parse(req.body);

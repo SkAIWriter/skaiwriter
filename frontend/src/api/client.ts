@@ -1,6 +1,7 @@
 import { MODEL_KEY_NEEDED } from '@skai/shared';
 import type {
   EbookInfo,
+  RenameDraftRequest,
   NewCandidate,
   MergeActionRequest,
   MergeChangeText,
@@ -114,6 +115,7 @@ export const api = {
   saveFields: (pid: string, fields: ProjectFields, budget: { alertUsd: number; capUsd: number }) =>
     request<{ meta: ProjectMeta; missingFields: MissingField[] }>('PUT', `${p(pid)}/fields`, { fields, budget }),
   setInPublication: (pid: string, path: string, included: boolean) => request<{ ok: true }>('PUT', `${p(pid)}/publication`, { path, included }),
+  renameDraft: (pid: string, body: RenameDraftRequest) => request<{ version: number }>('POST', `${p(pid)}/draft/rename`, body),
   tree: (pid: string) => request<ProjectFileNode[]>('GET', `${p(pid)}/tree`),
   file: (pid: string, path: string) => request<CanvasFile>('GET', `${p(pid)}/file?path=${encodeURIComponent(path)}`),
   saveFile: (pid: string, path: string, content: string) =>

@@ -39,6 +39,13 @@ export function writeUnsaved(pid: string, path: string, text: string | null): vo
   notify();
 }
 
+/** Files got new paths, all at once: their unsaved text moves with them. Read whole first, since two files can swap. */
+export function moveUnsavedFiles(pid: string, moves: { from: string; to: string }[]): void {
+  const texts = moves.map((m) => ({ to: m.to, text: readUnsaved(pid, m.from) }));
+  for (const m of moves) writeUnsaved(pid, m.from, null);
+  for (const t of texts) if (t.text !== null) writeUnsaved(pid, t.to, t.text);
+}
+
 /** A renamed project has a new id: its unsaved text moves with it. */
 export function moveUnsaved(fromPid: string, toPid: string): void {
   try {

@@ -1,6 +1,7 @@
 import type { GitHubSaveState } from './api.js';
 import { z } from 'zod';
 import { PlannedImageSchema, ProposalImageSchema } from './images.js';
+import { FileRenameSchema } from './draftNames.js';
 import { MergeRunSchema } from './merge.js';
 
 /* ------------------------------------------------------------------ */
@@ -344,6 +345,8 @@ export const ChangeSetSchema = z.object({
   /** A note about how the last merge ended, shown until the next one starts (e.g. that it was cancelled). */
   notice: z.string().default(''),
   committedVersion: z.number().int().optional(),
+  /** The author renamed draft files, with no merge (spec §10.9): the whole of what this version changed, and their input. */
+  renames: z.object({ authorRef: z.string(), files: z.array(FileRenameSchema) }).optional(),
 });
 export type ChangeSet = z.infer<typeof ChangeSetSchema>;
 
@@ -431,6 +434,8 @@ export const VersionProvenanceSchema = z.object({
     uploads: z.array(z.object({ ref: z.string(), sha256: z.string(), use: z.enum(['integrated', 'voice-benchmark']) })),
   }),
   files: z.array(VersionFileSchema),
+  /** Draft files the author renamed in this version, so a file's history can be followed back past it. */
+  renames: z.array(FileRenameSchema).default([]),
   runPath: z.string(),
   traceId: z.string().optional(),
 });
@@ -596,4 +601,5 @@ export * from './api.js';
 export * from './images.js';
 export * from './cover.js';
 export * from './merge.js';
+export * from './draftNames.js';
 export * from './words.js';

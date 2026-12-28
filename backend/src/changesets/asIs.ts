@@ -13,12 +13,21 @@ export async function asIsIntents(store: ProjectStore, intents: Intent[]): Promi
   const draft = `${versionDir(latest)}/${VERSION_DRAFT}/`;
   const isSauce = (i: Intent) => i.source === 'canvas' && !!i.path?.startsWith(`${SAUCE_DIR}/`);
   // Sauce has no version in its path, but changes only when a version is saved, so the time tells.
-  const saved = latest && intents.some(isSauce) ? ((await readProvenance(store, latest))?.committedAt ?? null) : '';
+  const saved = intents.some(isSauce) ? await sauceSavedAt(store, latest) : '';
   return intents.filter((i) => {
     if (isSauce(i)) return saved !== null && i.createdAt > saved;
     if (i.source === 'canvas') return !!i.path?.startsWith(draft);
     return i.imagesOnly;
   });
+}
+
+/** When sauce last could change: the latest version that did more than rename files. Null when it isn't recorded. */
+async function sauceSavedAt(store: ProjectStore, latest: number): Promise<string | null> {
+  for (let v = latest; v > 0; v--) {
+    const record = await readProvenance(store, v);
+    if (!record?.renames.length) return record?.committedAt ?? null;
+  }
+  return '';
 }
 
 /** The author's edits of sauce files, as the whole new text of each; the last edit of a file wins. */

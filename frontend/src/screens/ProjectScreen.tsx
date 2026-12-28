@@ -2,8 +2,7 @@ import { useEffect, useMemo, useState, type ComponentProps, type ReactNode } fro
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import { AlertTriangle, Bot, House, Settings, ChevronDown, ChevronRight, Eye, GitPullRequestArrow, Loader2, MessageSquare } from 'lucide-react';
-import type { ProjectFileNode } from '@skai/shared';
-import type { ProjectState } from '@skai/shared';
+import { versionName, type ProjectFileNode, type ProjectState } from '@skai/shared';
 import { api } from '../api/client';
 import { TopBar } from '../components/TopBar';
 import { FileTree } from '../components/FileTree';
@@ -18,6 +17,7 @@ import { JobsMenu } from '../components/Jobs';
 import { GitHubDialog, GitHubFlag, useNewerOnOpen } from '../components/GitHub';
 import { useUnsavedPaths } from '../lib/drafts';
 import { useMergeSaved, useRefreshOnChange } from '../lib/followChanges';
+import { RenameFiles } from '../components/RenameFiles';
 import { ViewpointDialog } from '../components/ViewpointDialog';
 import { Badge, Button, Dialog, ErrorNote, usd } from '../components/ui';
 import { useRememberedFlag, useRememberedNumber } from '../lib/remembered';
@@ -57,6 +57,7 @@ export function ProjectScreen() {
   const [gitHubOpen, setGitHubOpen] = useState(false);
   useNewerOnOpen(pid, () => setGitHubOpen(true));
   const [viewpointOpen, setViewpointOpen] = useState(false);
+  const [renameOpen, setRenameOpen] = useState(false);
   const client = useMemo(() => mergeClient(pid), [pid]);
 
   const project = useQuery({
@@ -172,7 +173,7 @@ export function ProjectScreen() {
             <NavItem icon={<Bot size={15} />} label="Agents" active={view === AGENTS_VIEW} onSelect={() => setView(AGENTS_VIEW)} />
             <NavItem icon={<Eye size={15} />} label="Ask a character" hint="Interview a character from their own point of view" onSelect={() => setViewpointOpen(true)} />
           </div>
-          {tree.data && <ProjectFiles tree={tree.data} version={p?.latestVersion ?? 0} selected={view} pendingPaths={pendingPaths} unsavedPaths={unsavedPaths} onSelect={setView} />}
+          {tree.data && <ProjectFiles tree={tree.data} version={p?.latestVersion ?? 0} selected={view} pendingPaths={pendingPaths} unsavedPaths={unsavedPaths} onSelect={setView} onRename={() => setRenameOpen(true)} />}
         </nav>
         <main className="min-w-0 flex-1 overflow-y-auto">
           {project.error && p && <p className="border-b border-line bg-sunken px-4 py-1.5 text-xs text-muted">Lost touch with the SkAIWriter server; retrying. What you see may be out of date.</p>}
@@ -246,6 +247,20 @@ export function ProjectScreen() {
       )}
       {settingsOpen && p && <ProjectSettings pid={pid} project={p} onClose={() => setSettingsOpen(false)} />}
       {gitHubOpen && <GitHubDialog pid={pid} onClose={() => setGitHubOpen(false)} />}
+      {renameOpen && p && tree.data && (
+        <RenameFiles
+          pid={pid}
+          version={p.latestVersion}
+          names={draftNames(tree.data, p.latestVersion)}
+          merging={p.merge.state !== 'not_merging' && p.merge.state !== 'configuring'}
+          requestsWaiting={(p.changeSet?.intents ?? []).some((i) => !i.dropped && i.source !== 'canvas')}
+          onRenamed={(moves) => {
+            const to = moves.find((m) => m.from === view)?.to;
+            if (to) setView(to);
+          }}
+          onClose={() => setRenameOpen(false)}
+        />
+      )}
       {viewpointOpen && (
         <ViewpointDialog
           pid={pid}
@@ -310,20 +325,40 @@ function findNode(nodes: ProjectFileNode[], path: string): ProjectFileNode | nul
   return null;
 }
 
+const draftFolder = (version: number) => `output/${versionName(version)}/draft`;
+
+/** The names of a version's draft files, within its draft folder. */
+function draftNames(tree: ProjectFileNode[], version: number): string[] {
+  const root = draftFolder(version);
+  const files = (n: ProjectFileNode): string[] => (n.kind === 'file' ? [n.path.slice(root.length + 1)] : n.children.flatMap(files));
+  const draft = findNode(tree, root);
+  return draft ? files(draft) : [];
+}
+
 const ALL_FILES_KEY = 'skai:all-files-open';
 
 /**
  * The story first: the current draft and sauce, where the author works. Everything else
  * (agents, the author's own records, older versions, the trace) is under All files.
  */
-function ProjectFiles({ tree, version, ...rest }: { tree: ProjectFileNode[]; version: number } & Omit<ComponentProps<typeof FileTree>, 'nodes'>) {
+function ProjectFiles({ tree, version, onRename, ...rest }: { tree: ProjectFileNode[]; version: number; onRename: () => void } & Omit<ComponentProps<typeof FileTree>, 'nodes'>) {
   const [allOpen, setAllOpen] = useRememberedFlag(ALL_FILES_KEY, false);
   const toggle = () => setAllOpen(!allOpen);
-  const draft = version ? findNode(tree, `output/v${String(version).padStart(4, '0')}/draft`) : null;
+  const draft = version ? findNode(tree, draftFolder(version)) : null;
   const sauce = findNode(tree, 'assistant/sauce');
   return (
     <div className="flex-1 border-t border-line">
-      <Section title="Draft" note={version ? `v${String(version).padStart(4, '0')}` : undefined}>
+      <Section
+        title="Draft"
+        note={version ? versionName(version) : undefined}
+        action={
+          draft?.children.length ? (
+            <button type="button" onClick={onRename} title="Rename or reorder the draft's files" className="font-normal normal-case tracking-normal hover:text-ink">
+              Rename files
+            </button>
+          ) : undefined
+        }
+      >
         {draft?.children.length ? <FileTree nodes={draft.children} {...rest} /> : <p className="px-3 py-1 text-xs text-muted">No draft yet. It appears here when you accept a merge that writes prose.</p>}
       </Section>
       <Section title="Sauce">
@@ -337,12 +372,13 @@ function ProjectFiles({ tree, version, ...rest }: { tree: ProjectFileNode[]; ver
   );
 }
 
-function Section({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+function Section({ title, note, action, children }: { title: string; note?: string; action?: ReactNode; children: ReactNode }) {
   return (
     <div>
       <div className="flex items-baseline gap-1.5 px-3 pb-1 pt-3 text-xs font-semibold uppercase tracking-wide text-muted">
         {title}
         {note && <span className="font-normal normal-case tracking-normal">{note}</span>}
+        {action && <span className="ml-auto">{action}</span>}
       </div>
       {children}
     </div>

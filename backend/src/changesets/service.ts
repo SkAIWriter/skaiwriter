@@ -334,27 +334,32 @@ export async function commitProposal(store: ProjectStore, cs: ChangeSet & { prop
     }
     const draft = await proposedDraft(store, cs);
 
-    const sauce = await readSauce(store);
-    const next = latest + 1;
-    cs.committedVersion = next;
-    cs.updatedAt = now();
-    const files: FileMap = { [VERSION_CHANGESET]: `${JSON.stringify(cs, null, 2)}\n` };
-    for (const [rel, content] of Object.entries(draft)) files[joinPath(VERSION_DRAFT, rel)] = content;
-    for (const [rel, content] of Object.entries(sauce)) files[joinPath(VERSION_SAUCE, rel)] = content;
-
-    // The provenance record goes in with the version; older versions get theirs first, so the chain is whole.
-    await ensureProvenance(store, latest).catch((err: unknown) => log.warn({ err }, 'Could not rebuild older provenance records'));
-    const content: FileMap = Object.fromEntries(Object.entries(files).filter(([rel]) => rel !== VERSION_CHANGESET));
-    files[VERSION_PROVENANCE] = renderProvenance(
-      await buildProvenance(store, { cs, version: next, committedAt: cs.updatedAt, content, delegations: await readAuthorizations(store), reconstructed: false }),
-    );
-    // The version, its pictures included, appears all at once (review fault 2).
-    await store.writeVersion(next, files, await versionImageFiles(store, cs.proposal.images));
-    await writeAuthorship(store, next).catch((err: unknown) => log.warn({ err, version: next }, 'Could not write the authorship report'));
+    const next = await saveVersion(store, cs, draft, await versionImageFiles(store, cs.proposal.images));
     await archive(store, cs);
     await carryForward(store, waiting);
     return next;
   });
+}
+
+/** Write the version after the change-set's base: this draft, the live sauce, the pictures and the records of how it was made. */
+export async function saveVersion(store: ProjectStore, cs: ChangeSet, draft: FileMap, images: Record<string, Uint8Array>): Promise<number> {
+  const next = cs.baseVersion + 1;
+  cs.committedVersion = next;
+  cs.updatedAt = now();
+  const files: FileMap = { [VERSION_CHANGESET]: `${JSON.stringify(cs, null, 2)}\n` };
+  for (const [rel, content] of Object.entries(draft)) files[joinPath(VERSION_DRAFT, rel)] = content;
+  for (const [rel, content] of Object.entries(await readSauce(store))) files[joinPath(VERSION_SAUCE, rel)] = content;
+
+  // The provenance record goes in with the version; older versions get theirs first, so the chain is whole.
+  await ensureProvenance(store, cs.baseVersion).catch((err: unknown) => log.warn({ err }, 'Could not rebuild older provenance records'));
+  const content: FileMap = Object.fromEntries(Object.entries(files).filter(([rel]) => rel !== VERSION_CHANGESET));
+  files[VERSION_PROVENANCE] = renderProvenance(
+    await buildProvenance(store, { cs, version: next, committedAt: cs.updatedAt, content, delegations: await readAuthorizations(store), reconstructed: false }),
+  );
+  // The version, its pictures included, appears all at once (review fault 2).
+  await store.writeVersion(next, files, images);
+  await writeAuthorship(store, next).catch((err: unknown) => log.warn({ err, version: next }, 'Could not write the authorship report'));
+  return next;
 }
 
 /**
