@@ -178,6 +178,8 @@ export async function estimateMerge(store: ProjectStore, intentIds?: string[], p
   if (!cs) throw new ChangeSetError('There is nothing to merge yet');
   const p = parameters ?? cs.merge?.parameters;
   const intents = intentsFor(cs, intentIds);
+  // No agent runs, so it is free and the spend cap has no say.
+  if (p?.kind === 'as-is') return { usd: 0, likelyUsd: 0, inputTokens: 0, outputTokens: 0, calls: 0, exceedsCap: false };
   const spent = await costSummary(store, meta);
   if (picturesOnly(intents, cs, await store.latestVersion())) {
     return { usd: 0, likelyUsd: 0, inputTokens: 0, outputTokens: 0, calls: 0, exceedsCap: spent.totalUsd > meta.budget.capUsd };

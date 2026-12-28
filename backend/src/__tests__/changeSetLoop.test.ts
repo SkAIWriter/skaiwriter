@@ -955,6 +955,48 @@ describe('merge your changes (spec §10.4)', () => {
     expect((await changeSet()).intents.map((i) => i.id)).toEqual([older]);
   });
 
+  it('saves the author’s edits as they are, with no agent, and leaves what needs one waiting', async () => {
+    const { app, pid, store, chat, act, record, changeSet } = await setup();
+    await store.writeVersion(1, { 'draft/chapter-01.md': 'Jane said hi.\n', 'draft/chapter-02.md': 'Roger left teh room.\n' });
+    await store.writeAssistant('assistant/sauce/characters/jane.md', '# Jane\n\nJane is 62.\n');
+    const edit = async (path: string, content: string) => (await app.inject({ method: 'PUT', url: `/api/projects/${pid}/file`, payload: { path, content } })).json<{ intentId: string }>().intentId;
+    // A typo and odd spacing stay: nothing reads or tidies the author's words.
+    const words = 'Jane  said hello,, and left teh pond.\n';
+    const asked = (await chat('make Jane 72')).intents[0]?.id ?? '';
+    const mine = [await edit('output/v0001/draft/chapter-01.md', words)];
+    const AS_IS = { ...ONE_ROUND, kind: 'as-is', atEnd: 'wait' };
+    expect((await record()).asIsIntentIds).toEqual(mine);
+    // What needs an agent is refused, not dropped.
+    const refused = await app.inject({ method: 'POST', url: `/api/projects/${pid}/merge/action`, payload: { action: 'start', intentIds: [asked, ...mine], parameters: AS_IS } });
+    expect(refused.statusCode).toBe(409);
+    expect(refused.body).toContain('Only your own edits');
+
+    // Free, so a project over its cap can still do it.
+    const meta = await store.readMeta();
+    await store.writeMeta({ ...meta, budget: { alertUsd: 0, capUsd: 0 } });
+    expect((await app.inject({ method: 'POST', url: `/api/projects/${pid}/merge/estimate`, payload: { action: 'start', intentIds: mine, parameters: AS_IS } })).json()).toMatchObject({ likelyUsd: 0, mostUsd: 0, calls: 0, exceedsCap: false });
+    const before = provider.calls.length;
+    await act({ action: 'start', intentIds: mine, parameters: AS_IS });
+    expect(provider.calls).toHaveLength(before);
+
+    // Saved at once, though the parameters say to wait: there is nothing to review.
+    expect(await store.latestVersion()).toBe(2);
+    expect(await store.read('output/v0002/draft/chapter-01.md')).toBe(words);
+    expect(await store.read('output/v0002/draft/chapter-02.md')).toBe('Roger left teh room.\n');
+    expect(await store.read('assistant/sauce/characters/jane.md')).toBe('# Jane\n\nJane is 62.\n');
+    expect((await changeSet()).intents.map((i) => i.id)).toEqual([asked]);
+    expect(await record()).toMatchObject({ state: 'configuring', notice: expect.stringMatching(/^Saved as v0002/) });
+
+    // The author's own edit of sauce goes in too; an edit of the version before does not, since it would undo later changes.
+    const sauce = await edit('assistant/sauce/characters/jane.md', '# Jane\n\nJane is 72.\n');
+    await edit('output/v0001/draft/chapter-02.md', 'Old.\n');
+    expect((await record()).asIsIntentIds).toEqual([sauce]);
+    await act({ action: 'start', intentIds: [sauce], parameters: AS_IS });
+    expect(await store.read('assistant/sauce/characters/jane.md')).toBe('# Jane\n\nJane is 72.\n');
+    expect(await store.read('output/v0003/draft/chapter-01.md')).toBe(words);
+    expect(provider.calls).toHaveLength(before);
+  });
+
   it('restarts the merge when the author changes or takes out an intent it locked, keeping every intent', async () => {
     const { app, pid, store, chat, start, record } = await setup();
     const id = (await chat('Jane older')).intents[0]?.id ?? '';

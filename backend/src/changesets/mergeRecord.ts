@@ -3,6 +3,7 @@ import { MERGE_PARAMETERS } from '../projects/folders';
 import { runningJob } from '../projects/jobs';
 import type { ProjectStore } from '../projects/projectStore';
 import { costSummary } from '../trace/tracer';
+import { asIsIntents } from './asIs';
 import { mergeReport } from './mergeReport';
 import { actionsIn } from './mergeMoves';
 import { passagesOf, unitsOf } from './passages';
@@ -69,10 +70,12 @@ export async function mergeRecord(store: ProjectStore, cs: ChangeSet | null): Pr
         })
     : [];
 
+  const waiting = cs ? waitingIntents(cs) : [];
   return {
     state,
     latestVersion,
-    waitingIntentIds: cs ? waitingIntents(cs).map((i) => i.id) : [],
+    waitingIntentIds: waiting.map((i) => i.id),
+    asIsIntentIds: (await asIsIntents(store, waiting)).map((i) => i.id),
     includedIntentIds: merge?.intentIds ?? [],
     intents: cs?.intents ?? [],
     parameters: merge?.parameters ?? (await savedParameters(store)),

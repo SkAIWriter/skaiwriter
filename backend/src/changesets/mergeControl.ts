@@ -18,6 +18,7 @@ import { JobCancelledError, currentJob, runningJob, startJob } from '../projects
 import type { ProjectStore } from '../projects/projectStore';
 import { costSummary } from '../trace/tracer';
 import { acceptStage, picturesToMake } from './accept';
+import { asIsIntents } from './asIs';
 import { forgetPlan, runRound } from './merge';
 import { estimateMerge } from './mergeEstimate';
 import { move } from './mergeMoves';
@@ -42,7 +43,8 @@ export async function performMergeAction(store: ProjectStore, req: MergeActionRe
     const from = mergeStateOf(cs, store.projectId);
     // The table decides; this throws for a move it doesn't have (e.g. resuming a merge that isn't paused).
     move(from, req.action, !!cs && waitingIntents(cs).length > 0);
-    if (req.action === 'start' || req.action === 'resume' || req.action === 'continue') requireModelKey();
+    const kind = (req.parameters ?? cs?.merge?.parameters ?? (await savedParameters(store))).kind;
+    if (kind !== 'as-is' && (req.action === 'start' || req.action === 'resume' || req.action === 'continue')) requireModelKey();
     switch (req.action) {
       case 'start':
         return start(store, req);
@@ -101,8 +103,12 @@ async function start(store: ProjectStore, req: MergeActionRequest): Promise<void
   const spent = (await costSummary(store, await store.readMeta())).totalUsd;
   const baseVersion = await store.latestVersion();
   const guidance = await guidanceNote(store, req.guidance);
-  await updatePending(store, (cs) => {
-    const waiting = waitingIntents(cs);
+  await updatePending(store, async (cs) => {
+    const all = waitingIntents(cs);
+    const waiting = parameters.kind === 'as-is' ? await asIsIntents(store, all) : all;
+    if (parameters.kind === 'as-is' && (!waiting.length || req.intentIds?.some((id) => all.some((i) => i.id === id) && !waiting.some((i) => i.id === id)))) {
+      throw new ChangeSetError('Only your own edits of the current version can be saved as they are. Chat requests, uploads and edits of an older version need a full merge or a squash.');
+    }
     const chosen = req.intentIds ? waiting.filter((i) => req.intentIds?.includes(i.id)) : waiting;
     if (!chosen.length) throw new ChangeSetError('Choose at least one intent to merge.');
     const unknown = (req.intentIds ?? []).filter((id) => !waiting.some((i) => i.id === id));
@@ -373,6 +379,11 @@ export async function roundOutcome(o: { merge: MergeRun; proposal: Proposal; spe
   const p = merge.parameters;
   const level = levelOf(proposal);
   const wants = producerWants(merge, proposal);
+  if (p.kind === 'as-is') {
+    // Nothing for the author to review: every word is theirs. A picture that would go missing still stops for them.
+    const open = proposal.findings.some((f) => f.escalated && !f.resolved);
+    return open ? { next: 'approve', ended: 'Your edits are ready, but something about the pictures needs you first.' } : { next: 'accept', ended: 'Your edits are being saved as they are.' };
+  }
   const rounds = `${merge.round} round${merge.round === 1 ? '' : 's'}`;
   if (wants === 'done') {
     const left = level === 'none' ? 'no recommendations are left' : `the recommendations left are ${level}`;

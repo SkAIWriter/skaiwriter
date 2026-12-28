@@ -74,8 +74,10 @@ export type StopLevel = (typeof STOP_LEVELS)[number];
 /**
  * full: every stage, from sauce to fact-check. squash: the author's direct edits and chat
  * instructions as targeted edits, then a proofread; no sauce update, candidates or checkers.
+ * as-is: the author's direct edits saved as the next version exactly as they are. No agent runs,
+ * so it costs nothing, and only the intents in the record's `asIsIntentIds` can go in.
  */
-export const MERGE_KINDS = ['full', 'squash'] as const;
+export const MERGE_KINDS = ['full', 'squash', 'as-is'] as const;
 export type MergeKind = (typeof MERGE_KINDS)[number];
 /** What a squash proofreads: every chapter, or only the chapters the merge changes. */
 export const PROOFREAD_SCOPES = ['whole', 'touched'] as const;
@@ -261,6 +263,8 @@ export interface MergeRecord {
   /** Intents not yet in a merge (all active ones when none exists), and those the merge locked. */
   waitingIntentIds: string[];
   includedIntentIds: string[];
+  /** Waiting intents an as-is merge can save: the author's own edits. The rest need an agent, so they wait. */
+  asIsIntentIds: string[];
   /** Every intent of the change-set, the ones set aside included. */
   intents: Intent[];
   /** The merge's parameters, or, when none exists, the ones to start from. */

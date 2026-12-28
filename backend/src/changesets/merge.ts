@@ -29,6 +29,7 @@ import { lintSauce, uncitedRealFacts } from '../sauce/provenance';
 import { loadAuthorCorpus } from '../sauce/authorVoice';
 import { overlapPercent } from '../sauce/overlap';
 import { activeCritics, reviewCycle, type CritiqueContext } from './critique';
+import { authorSauceEdits } from './asIs';
 import { draftEnsemble } from './ensemble';
 import { mergeMaterial } from './material';
 import { listKept, renderKept } from '../projects/keepExact';
@@ -229,8 +230,8 @@ async function authorDraftEdits(store: ProjectStore, intents: Intent[], baseVers
   return edits;
 }
 
-/** A merge of pictures only: the author's edited files are the proposal, and no model is called. */
-async function placePictures(store: ProjectStore, intents: Intent[], runPath: string): Promise<Proposal> {
+/** The author's edited files are the proposal, exactly as they are, and no model is called: an as-is merge, or one of pictures only. */
+async function asWritten(store: ProjectStore, intents: Intent[], runPath: string, picturesAlone: boolean): Promise<Proposal> {
   const baseVersion = await store.latestVersion();
   const draftBefore = (await readDraft(store, baseVersion)).files;
   const draftAfter: FileMap = { ...draftBefore };
@@ -241,14 +242,22 @@ async function placePictures(store: ProjectStore, intents: Intent[], runPath: st
   }
   const fileChanges: FileChange[] = sortPaths([...touched.keys()])
     .filter((rel) => (draftBefore[rel] ?? '') !== draftAfter[rel])
-    .map((rel) => ({ path: `${DRAFT_PREFIX}${rel}`, kind: 'draft', before: draftBefore[rel] ?? null, after: draftAfter[rel] ?? '', intentIds: touched.get(rel) ?? [], rewritesVerbatim: [], writtenBy: [] }));
+    .map((rel) => ({ path: `${DRAFT_PREFIX}${rel}`, kind: 'draft', before: draftBefore[rel] ?? null, after: draftAfter[rel] ?? '', intentIds: touched.get(rel) ?? [], rewritesVerbatim: [], writtenBy: picturesAlone ? [] : ['author'] }));
+  if (!picturesAlone) {
+    const sauce = await readSauce(store);
+    for (const [rel, edit] of await authorSauceEdits(store, intents)) {
+      if (sauce[rel] === edit.text) continue;
+      fileChanges.push({ path: `${SAUCE_PREFIX}${rel}`, kind: 'sauce', before: sauce[rel] ?? null, after: edit.text, intentIds: edit.intentIds, rewritesVerbatim: [], writtenBy: ['author'] });
+    }
+  }
   const { images, missing } = await proposalImages(store, draftAfter, baseVersion);
   const findings = await pictureFindings(store, intents, draftBefore, draftAfter, missing);
+  const authorTexts = picturesAlone ? [] : (await loadAuthorCorpus(store, intents)).texts;
   const changed = images.filter((i) => i.changed);
-  log.info({ projectId: store.projectId, changes: fileChanges.length, pictures: changed.length }, 'Pictures-only merge complete');
+  log.info({ projectId: store.projectId, changes: fileChanges.length, pictures: changed.length }, 'Merge without a model call complete');
   return {
     createdAt: new Date().toISOString(),
-    summary: `Pictures only, so no model was called. ${changed.length ? `New or changed: ${changed.map((i) => `“${i.caption}” (picture ${i.attempt})`).join(', ')}.` : 'No picture is new or changed.'}${fileChanges.length ? ` Files: ${fileChanges.map((c) => c.path).join(', ')}.` : ''}`,
+    summary: `${picturesAlone ? 'Pictures only' : 'Your edits, saved as they are'}, so no model was called. ${changed.length ? `New or changed: ${changed.map((i) => `“${i.caption}” (picture ${i.attempt})`).join(', ')}.` : 'No picture is new or changed.'}${fileChanges.length ? ` Files: ${fileChanges.map((c) => c.path).join(', ')}.` : ''}`,
     fileChanges,
     findings,
     deferredIntentIds: [],
@@ -264,7 +273,7 @@ async function placePictures(store: ProjectStore, intents: Intent[], runPath: st
     intentIds: intents.map((i) => i.id),
     webSources: [],
     benchmarkRefs: [],
-    authorShare: [],
+    authorShare: picturesAlone ? [] : fileChanges.filter((c) => c.kind === 'draft' && c.after).map((c) => ({ path: c.path, percent: overlapPercent(c.after, authorTexts) })),
     images,
     plannedImages: [],
     plannedImagesUsd: 0,
@@ -368,9 +377,10 @@ export async function runRound(store: ProjectStore, ctl: RoundControl): Promise<
   const job = currentJob();
 
   const existing = await loadWork(store, merge);
-  if (!existing && picturesOnly(intents, cs, await store.latestVersion())) {
-    job?.step('Placing the pictures');
-    return placePictures(store, intents, joinPath(RUNS_DIR, `${new Date().toISOString().replace(/[:.]/g, '-')}-${cs.id.slice(0, 8)}`));
+  const asIs = merge.parameters.kind === 'as-is';
+  if (!existing && (asIs || picturesOnly(intents, cs, await store.latestVersion()))) {
+    job?.step(asIs ? 'Saving your edits as they are' : 'Placing the pictures');
+    return asWritten(store, intents, joinPath(RUNS_DIR, `${new Date().toISOString().replace(/[:.]/g, '-')}-${cs.id.slice(0, 8)}`), !asIs);
   }
 
   const meta = await store.readMeta();

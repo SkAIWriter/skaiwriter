@@ -124,7 +124,9 @@ describe('running an agent', () => {
       void Promise.allSettled([p]).then(([r]) => {
         done = r ?? null;
       });
-      for (; !done && waited < 200_000; waited += 1000) {
+      // Given up on by the real clock: on a busy machine a count of faked seconds ran out before the file I/O was done.
+      const deadline = Date.now() + 10_000;
+      for (; !done && Date.now() < deadline; waited += 1000) {
         await new Promise((r) => setImmediate(r));
         await vi.advanceTimersByTimeAsync(1000);
       }
@@ -158,7 +160,7 @@ describe('running an agent', () => {
     } finally {
       vi.useRealTimers();
     }
-  });
+  }, 30_000);
 
   it('searches the web when the agent asks to, then answers with the results', async () => {
     const t = tempWorkspace();

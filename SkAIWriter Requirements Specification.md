@@ -441,6 +441,10 @@ The author can review one file by ear, talking back as they listen. This is for 
 - The author ticks the intents to include. **Unchosen intents wait for the next merge.** When intents belong together, including them all is the author's job.
 - **The chosen intents lock when the merge starts.** Changing an included intent, adding one, or taking one out means restarting the merge: the agents' work so far is put away (a copy archived) and the page returns to Configuring.
 - **A merge is always automatic.** The parameters are: the most rounds, the level of recommendation at which it stops, a budget, whether it stops when a round is no better than the one before, and whether it waits for approval at the end or accepts when nothing is open. A one-round merge is a single pass. There is no separate auto mode.
+- **There are three kinds of merge:**
+  - **Full:** every stage, from sauce to fact-check.
+  - **Squash:** the author's edits and instructions as wording changes, then a proofread. No sauce update, candidates or checkers; anything that changes the story waits for a full merge.
+  - **As is** (2026-12-28): the author's direct edits become the next version exactly as typed. No agent runs, so it is free, needs no key, and is saved at once with nothing to review. Only the author's own edits of the current version can go in; chat requests, uploads and edits of an older version stay waiting. Sauce changes only where the author edited it.
 - An optional note of guidance for this merge, kept as author input.
 - Standing delegations ("you work out X") stay in the chat and apply to every merge, as now.
 
@@ -947,3 +951,9 @@ This appendix reproduces everything the author wrote during the design conversat
 *Context: 2026-12-28. The author learned that a scratchpad file in the draft folder would be printed as the last chapter.*
 
 > when I open a draft I want to see a checkbox "Included in Publication" that defaults to true at the top by the version number.  if this box is un-ticked a heading "NOT INCLUDED IN PUBLICATION" appears as a warning.  Also when I use any of the publish optons if there are any files with it unchecked, I get a warning "The following files are excluded from publication:"
+
+### A.19 A merge with no agents
+
+*Context: 2026-12-28.*
+
+> I want a third merge option which is just to promote the content as-is, no agent edits

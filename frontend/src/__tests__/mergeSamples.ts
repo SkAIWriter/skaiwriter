@@ -41,6 +41,7 @@ function base(state: MergeState): MergeRecord {
     state,
     latestVersion: 3,
     waitingIntentIds: [],
+    asIsIntentIds: [],
     includedIntentIds: [],
     intents: [],
     parameters: { kind: 'full', proofread: 'whole', maxRounds: 3, stopAt: 'minor', budgetUsd: 25, stopWhenStuck: true, atEnd: 'wait' },

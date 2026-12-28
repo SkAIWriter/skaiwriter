@@ -168,6 +168,27 @@ describe('the merge page renders any record (spec §10.4)', () => {
     await waitFor(() => expect(sent).toEqual([{ action: 'take_result' }]));
   });
 
+  it('saves the author’s own edits as they are, and says what waits', async () => {
+    const { sent } = show({ ...CONFIGURING, asIsIntentIds: ['b2'] });
+    expect(screen.getByLabelText(/^Rounds at most/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: /^As is/ }));
+    // Settings for agents mean nothing here.
+    expect(screen.queryByLabelText(/^Rounds at most/)).toBeNull();
+    expect(screen.queryByText('Guidance for this merge (optional)')).toBeNull();
+    expect(screen.getByText(/^1 edit will be saved as v0004, word for word/)).toBeTruthy();
+    expect(screen.getByText(/^1 chosen intent needs an agent, so it waits/)).toBeTruthy();
+    const save = screen.getByRole('button', { name: 'Save as v0004' }) as HTMLButtonElement;
+    await waitFor(() => expect(save.disabled).toBe(false));
+    fireEvent.click(save);
+    await waitFor(() => expect(sent).toMatchObject([{ action: 'start', intentIds: ['b2'], parameters: { kind: 'as-is' } }]));
+    cleanup();
+
+    show(CONFIGURING);
+    fireEvent.click(screen.getByRole('radio', { name: /^As is/ }));
+    expect(screen.getByText('None of the chosen intents can be saved as they are.')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Save as v0004' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it('continues a merge its budget stopped, with the money the author gives it', async () => {
     const { sent } = show(WANTS_MORE);
     const field = screen.getByLabelText('New budget for the whole merge (US$)') as HTMLInputElement;

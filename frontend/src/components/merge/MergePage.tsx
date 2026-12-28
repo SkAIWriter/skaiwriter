@@ -185,7 +185,11 @@ function Configure({ record, client, busy, onStart, onChanged }: MergePageProps 
     for (const id of ids) seen.current.add(id);
     setChosen((c) => [...c.filter((id) => ids.includes(id)), ...fresh]);
   }, [waitingKey]);
-  const estimate = useEstimate(client, { action: 'start', intentIds: chosen, parameters }, chosen.length > 0);
+  // An as-is merge takes only the author's own edits; which those are is the engine's to say.
+  const asIs = parameters.kind === 'as-is';
+  const taken = asIs ? chosen.filter((id) => record.asIsIntentIds.includes(id)) : chosen;
+  const left = chosen.length - taken.length;
+  const estimate = useEstimate(client, { action: 'start', intentIds: taken, parameters }, taken.length > 0);
   const drop = useMutation({ mutationFn: (v: { id: string; dropped: boolean }) => client.setIntentDropped(v.id, v.dropped), onSuccess: () => onChanged() });
   const start = record.actions.find((a) => a.id === 'start');
   return (
@@ -220,13 +224,25 @@ function Configure({ record, client, busy, onStart, onChanged }: MergePageProps 
         <ErrorNote error={drop.error} />
       </Fieldset>
       <ParametersFields value={parameters} onChange={setParameters} suggestedBudgetUsd={estimate.data?.suggestedBudgetUsd} />
-      <GuidanceField value={guidance} onChange={setGuidance} />
-      <EstimateLine estimate={estimate} />
+      {asIs ? (
+        <div className="space-y-1 text-sm">
+          <p>
+            {taken.length ? `${taken.length} edit${taken.length === 1 ? '' : 's'} will be saved as ${versionName(record.latestVersion + 1)}, word for word. It costs nothing.` : 'None of the chosen intents can be saved as they are.'}
+          </p>
+          {left > 0 && <p className="text-warn">{left === 1 ? '1 chosen intent needs an agent, so it waits' : `${left} chosen intents need an agent, so they wait`} for another merge: chat requests, uploads, and edits of an older version.</p>}
+          <ErrorNote error={estimate.error} />
+        </div>
+      ) : (
+        <>
+          <GuidanceField value={guidance} onChange={setGuidance} />
+          <EstimateLine estimate={estimate} />
+        </>
+      )}
       {start && (
         <div className="flex justify-end">
-          <Button variant="primary" disabled={busy || !chosen.length || !estimate.data || estimate.data.exceedsCap} onClick={() => onStart({ action: 'start', intentIds: chosen, parameters, guidance })} title={actionWords('start').detail}>
-            {actionWords('start').label}
-            {estimate.data ? ` (likely about ${usd(estimate.data.likelyUsd)} a round)` : ''}
+          <Button variant="primary" disabled={busy || !taken.length || !estimate.data || estimate.data.exceedsCap} onClick={() => onStart({ action: 'start', intentIds: taken, parameters, guidance: asIs ? '' : guidance })} title={asIs ? undefined : actionWords('start').detail}>
+            {asIs ? `Save as ${versionName(record.latestVersion + 1)}` : actionWords('start').label}
+            {estimate.data && !asIs ? ` (likely about ${usd(estimate.data.likelyUsd)} a round)` : ''}
           </Button>
         </div>
       )}
@@ -262,6 +278,10 @@ const KIND_WORDS: Record<MergeKind, { label: string; note: string }> = {
     label: 'Squash: wording changes and a proofread',
     note: 'Your direct edits and chat instructions are made as wording changes, then the chapters are proofread for spelling, punctuation, grammar and consistency. No sauce update, candidates or checkers. Anything that changes the story waits for a full merge.',
   },
+  'as-is': {
+    label: 'As is: save my edits, no agents',
+    note: 'Your direct edits become the next version exactly as you typed them, at once and for free. Nothing is checked, and sauce is not updated to match your chapter edits.',
+  },
 };
 
 const SCOPE_WORDS: Record<ProofreadScope, string> = {
@@ -280,7 +300,7 @@ export function ParametersFields({ value, onChange, suggestedBudgetUsd }: { valu
   const field = 'w-full rounded-md border border-line bg-bg px-2 py-1.5 text-sm outline-none focus:border-accent';
   const set = (p: Partial<MergeParameters>) => onChange({ ...value, ...p });
   return (
-    <Fieldset legend="How the merge runs" note="It runs round after round with the Producer's recommendations, and stops at whichever of these comes first.">
+    <Fieldset legend="How the merge runs" note={value.kind === 'as-is' ? '' : "It runs round after round with the Producer's recommendations, and stops at whichever of these comes first."}>
       <div className="grid gap-3 text-sm sm:grid-cols-2">
         <fieldset className="sm:col-span-2">
           <legend className="mb-1 font-medium">Kind of merge</legend>
@@ -303,51 +323,55 @@ export function ParametersFields({ value, onChange, suggestedBudgetUsd }: { valu
             </select>
           )}
         </fieldset>
-        <label className="block">
-          <span className="mb-1 block font-medium">Rounds at most</span>
-          <input type="number" min={1} max={10} value={value.maxRounds} onChange={(e) => set({ maxRounds: Math.min(10, Math.max(1, Number(e.target.value) || 1)) })} className={field} />
-          <span className="mt-0.5 block text-xs text-muted">One round is a single pass.</span>
-        </label>
-        <label className="block">
-          <span className="mb-1 block font-medium">Budget for the whole merge (US$)</span>
-          <input type="number" min={0.5} step="0.5" value={value.budgetUsd} onChange={(e) => set({ budgetUsd: Math.max(0.5, Number(e.target.value) || 0.5) })} className={field} />
-          {suggestedBudgetUsd !== undefined && suggestedBudgetUsd !== value.budgetUsd && (
-            <button type="button" className="mt-0.5 block text-xs text-accent hover:underline" onClick={() => set({ budgetUsd: suggestedBudgetUsd })}>
-              Use {usd(suggestedBudgetUsd)}, suggested for {value.maxRounds} round{value.maxRounds === 1 ? '' : 's'}
-            </button>
-          )}
-        </label>
-        <label className="block sm:col-span-2">
-          <span className="mb-1 block font-medium">The Producer is watching over the rounds and making recommendations. When do you want it to stop?</span>
-          <select value={value.stopAt} onChange={(e) => set({ stopAt: STOP_LEVELS.find((l) => l === e.target.value) ?? value.stopAt })} className={field}>
-            {STOP_LEVELS.map((l) => (
-              <option key={l} value={l}>
-                {STOP_WORDS[l]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex items-start gap-2 sm:col-span-2">
-          <input type="checkbox" className="mt-1" checked={value.stopWhenStuck} onChange={(e) => set({ stopWhenStuck: e.target.checked })} />
-          <span>
-            Also stop when the Producer is struggling or stuck
-            <span className="block text-xs text-muted">Every fix a round was asked to make is recommended again: more rounds would likely not help.</span>
-          </span>
-        </label>
-        <fieldset className="sm:col-span-2">
-          <legend className="mb-1 font-medium">When the merge rounds end</legend>
-          <label className="flex items-start gap-2">
-            <input type="radio" className="mt-1" checked={value.atEnd === 'wait'} onChange={() => set({ atEnd: 'wait' })} />
-            <span>Wait for me to approve each final change</span>
-          </label>
-          <label className="mt-1 flex items-start gap-2">
-            <input type="radio" className="mt-1" checked={value.atEnd === 'accept'} onChange={() => set({ atEnd: 'accept' })} />
-            <span>
-              Automatically update the version and finish
-              <span className="block text-xs text-muted">Unless the Producer has questions for you or the checkers sent you something; then it waits.</span>
-            </span>
-          </label>
-        </fieldset>
+        {value.kind !== 'as-is' && (
+          <>
+            <label className="block">
+              <span className="mb-1 block font-medium">Rounds at most</span>
+              <input type="number" min={1} max={10} value={value.maxRounds} onChange={(e) => set({ maxRounds: Math.min(10, Math.max(1, Number(e.target.value) || 1)) })} className={field} />
+              <span className="mt-0.5 block text-xs text-muted">One round is a single pass.</span>
+            </label>
+            <label className="block">
+              <span className="mb-1 block font-medium">Budget for the whole merge (US$)</span>
+              <input type="number" min={0.5} step="0.5" value={value.budgetUsd} onChange={(e) => set({ budgetUsd: Math.max(0.5, Number(e.target.value) || 0.5) })} className={field} />
+              {suggestedBudgetUsd !== undefined && suggestedBudgetUsd !== value.budgetUsd && (
+                <button type="button" className="mt-0.5 block text-xs text-accent hover:underline" onClick={() => set({ budgetUsd: suggestedBudgetUsd })}>
+                  Use {usd(suggestedBudgetUsd)}, suggested for {value.maxRounds} round{value.maxRounds === 1 ? '' : 's'}
+                </button>
+              )}
+            </label>
+            <label className="block sm:col-span-2">
+              <span className="mb-1 block font-medium">The Producer is watching over the rounds and making recommendations. When do you want it to stop?</span>
+              <select value={value.stopAt} onChange={(e) => set({ stopAt: STOP_LEVELS.find((l) => l === e.target.value) ?? value.stopAt })} className={field}>
+                {STOP_LEVELS.map((l) => (
+                  <option key={l} value={l}>
+                    {STOP_WORDS[l]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex items-start gap-2 sm:col-span-2">
+              <input type="checkbox" className="mt-1" checked={value.stopWhenStuck} onChange={(e) => set({ stopWhenStuck: e.target.checked })} />
+              <span>
+                Also stop when the Producer is struggling or stuck
+                <span className="block text-xs text-muted">Every fix a round was asked to make is recommended again: more rounds would likely not help.</span>
+              </span>
+            </label>
+            <fieldset className="sm:col-span-2">
+              <legend className="mb-1 font-medium">When the merge rounds end</legend>
+              <label className="flex items-start gap-2">
+                <input type="radio" className="mt-1" checked={value.atEnd === 'wait'} onChange={() => set({ atEnd: 'wait' })} />
+                <span>Wait for me to approve each final change</span>
+              </label>
+              <label className="mt-1 flex items-start gap-2">
+                <input type="radio" className="mt-1" checked={value.atEnd === 'accept'} onChange={() => set({ atEnd: 'accept' })} />
+                <span>
+                  Automatically update the version and finish
+                  <span className="block text-xs text-muted">Unless the Producer has questions for you or the checkers sent you something; then it waits.</span>
+                </span>
+              </label>
+            </fieldset>
+          </>
+        )}
       </div>
     </Fieldset>
   );
