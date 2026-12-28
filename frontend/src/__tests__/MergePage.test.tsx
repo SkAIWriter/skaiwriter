@@ -168,6 +168,17 @@ describe('the merge page renders any record (spec §10.4)', () => {
     await waitFor(() => expect(sent).toEqual([{ action: 'take_result' }]));
   });
 
+  it('compares the kinds of merge in a table', () => {
+    show(CONFIGURING);
+    fireEvent.click(screen.getByRole('button', { name: 'Compare the kinds of merge' }));
+    const table = within(screen.getByRole('dialog', { name: 'What each kind of merge does' }));
+    expect(table.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(expect.arrayContaining(['Full', 'Squash', 'As is']));
+    const grammar = within(table.getByRole('row', { name: /^Grammar/ }));
+    expect(grammar.getAllByRole('img').map((m) => m.getAttribute('aria-label'))).toEqual(['Partly', 'Yes', 'No']);
+    fireEvent.click(table.getByText('Close'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('saves the author’s own edits as they are, and says what waits', async () => {
     const { sent } = show({ ...CONFIGURING, asIsIntentIds: ['b2'] });
     expect(screen.getByLabelText(/^Rounds at most/)).toBeTruthy();

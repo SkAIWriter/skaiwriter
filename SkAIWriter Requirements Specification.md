@@ -445,6 +445,7 @@ The author can review one file by ear, talking back as they listen. This is for 
   - **Full:** every stage, from sauce to fact-check.
   - **Squash:** the author's edits and instructions as wording changes, then a proofread. No sauce update, candidates or checkers; anything that changes the story waits for a full merge.
   - **As is** (2026-12-28): the author's direct edits become the next version exactly as typed. No agent runs, so it is free, needs no key, and is saved at once with nothing to review. Only the author's own edits of the current version can go in; chat requests, uploads and edits of an older version stay waiting. Sauce changes only where the author edited it.
+  - An info icon beside the choice opens a table comparing what the three do.
 - An optional note of guidance for this merge, kept as author input.
 - Standing delegations ("you work out X") stay in the chat and apply to every merge, as now.
 

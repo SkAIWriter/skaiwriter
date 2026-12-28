@@ -21,6 +21,7 @@ import {
 import { Badge, Button, CapWarning, ConfirmDialog, Dialog, ErrorNote, InfoTip, usd } from '../ui';
 import type { MergeClient } from './mergeClient';
 import { actionWords, duration, OWNER_WORDS, STATE_WORDS } from './mergeWords';
+import { CompareKinds } from './CompareKinds';
 import { Review } from './Review';
 
 const SOURCE_ICON = { chat: MessageSquare, canvas: FilePen, upload: Upload, voice: Mic, image: ImageIcon } as const;
@@ -303,7 +304,9 @@ export function ParametersFields({ value, onChange, suggestedBudgetUsd }: { valu
     <Fieldset legend="How the merge runs" note={value.kind === 'as-is' ? '' : "It runs round after round with the Producer's recommendations, and stops at whichever of these comes first."}>
       <div className="grid gap-3 text-sm sm:grid-cols-2">
         <fieldset className="sm:col-span-2">
-          <legend className="mb-1 font-medium">Kind of merge</legend>
+          <legend className="mb-1 font-medium">
+            Kind of merge <CompareKinds />
+          </legend>
           {MERGE_KINDS.map((k) => (
             <label key={k} className="mt-1 flex items-start gap-2">
               <input type="radio" className="mt-1" name="merge-kind" checked={value.kind === k} onChange={() => set({ kind: k })} />
