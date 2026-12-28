@@ -1,4 +1,4 @@
-import { MergeParametersSchema, type ChangeSet, type MergeChange, type MergeChangeText, type MergeParameters, type MergeRecord, type MergeSummary } from '@skai/shared';
+import { hasRounds, MergeParametersSchema, type ChangeSet, type MergeChange, type MergeChangeText, type MergeParameters, type MergeRecord, type MergeSummary } from '@skai/shared';
 import { MERGE_PARAMETERS } from '../projects/folders';
 import { runningJob } from '../projects/jobs';
 import type { ProjectStore } from '../projects/projectStore';
@@ -88,7 +88,7 @@ export async function mergeRecord(store: ProjectStore, cs: ChangeSet | null): Pr
             stage: job?.done ?? 0,
             stages: job?.total ?? 0,
             round: merge.round,
-            rounds: merge.parameters.maxRounds,
+            rounds: hasRounds(merge.parameters.kind) ? merge.parameters.maxRounds : 1,
             spentUsd: spent,
             pausing: merge.pauseRequested,
           }
@@ -97,7 +97,7 @@ export async function mergeRecord(store: ProjectStore, cs: ChangeSet | null): Pr
     summary,
     account: approving && proposal ? proposal.summary : '',
     changes,
-    review: approving && cs && proposal && merge ? { mergeId: reviewIdOf(merge), decisions: decisionsOf(proposal), answers: merge.review, outcome: reviewOutcome(proposal, merge.review, cs.baseVersion) } : null,
+    review: approving && cs && proposal && merge ? { mergeId: reviewIdOf(merge), decisions: decisionsOf(proposal), answers: merge.review, outcome: reviewOutcome(proposal, merge.review, cs.baseVersion, merge.parameters.kind) } : null,
     report: approving && cs && proposal && merge ? await mergeReport(store, cs, proposal, merge) : [],
     notice: cs?.notice ?? '',
     needsAuthor: state === 'approving' || (state === 'paused' && reason?.owner === 'author'),

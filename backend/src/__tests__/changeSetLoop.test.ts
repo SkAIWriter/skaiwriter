@@ -922,9 +922,9 @@ describe('merge your changes (spec §10.4)', () => {
         if (brief.includes('# Task: proofread chapter-01.md')) {
           // The author's edit changed this chapter, so the proofreader compares it with the committed text.
           expect(brief).toContain('as committed in v1, before this merge');
-          return { files: [{ path: 'chapter-01.md', edits: [{ find: 'Jane said "hi".', replace: 'Jane said “hi”.' }], content: '', remove: false, intentIds: [quotes], rewritesVerbatim: [] }], beyondWording: [] };
+          return { files: [{ path: 'chapter-01.md', edits: [{ find: 'Jane said "hi".', replace: 'Jane said “hi”.' }], content: '', remove: false, intentIds: [quotes], rewritesVerbatim: [] }], suggestions: [], notes: 'Fixed the quotes.' };
         }
-        return { files: [{ path: 'chapter-02.md', edits: [{ find: 'Roger said "bye" and left teh room.', replace: 'Roger said “bye” and left the room.' }], content: '', remove: false, intentIds: [quotes], rewritesVerbatim: [] }], beyondWording: [] };
+        return { files: [{ path: 'chapter-02.md', edits: [{ find: 'Roger said "bye" and left teh room.', replace: 'Roger said “bye” and left the room.' }], content: '', remove: false, intentIds: [quotes], rewritesVerbatim: [] }], suggestions: [], notes: 'Fixed the quotes.' };
       },
     });
     const estimate = async (parameters: object) => (await app.inject({ method: 'POST', url: `/api/projects/${pid}/merge/estimate`, payload: { action: 'start', parameters } })).json<{ likelyUsd: number; mostUsd: number }>();
@@ -935,9 +935,9 @@ describe('merge your changes (spec §10.4)', () => {
 
     // The whole book is proofread in this merge, so the rules it records are committed.
     expect(promptOf(provider.calls.find((c) => c.json?.name === 'drafter_squash-edit'))).toContain('record them in style.md as committed');
-    // Nothing of the full merge runs: no sauce plan, summaries, candidates or checkers. (The
-    // editor and the write-up first choose chapters to read, as every writer does.)
-    expect(new Set(provider.names().filter((n) => n !== 'producer_chat' && !n.endsWith('_read-files')))).toEqual(new Set(['drafter_squash-edit', 'proofreader_proofread', 'producer_merge-summary']));
+    // Nothing of the full merge runs: no sauce plan, summaries, candidates, checkers or Producer.
+    // (The editor first chooses chapters to read, as every writer does.)
+    expect(new Set(provider.names().filter((n) => n !== 'producer_chat' && !n.endsWith('_read-files')))).toEqual(new Set(['drafter_squash-edit', 'proofreader_proofread']));
     expect(provider.names().filter((n) => n === 'proofreader_proofread')).toHaveLength(2);
     const cs = await changeSet();
     expect(cs.proposal?.fileChanges.map((c) => [c.path, c.after])).toEqual([
@@ -946,13 +946,64 @@ describe('merge your changes (spec §10.4)', () => {
       ['draft/chapter-02.md', 'Roger said “bye” and left the room.\n'],
     ]);
     expect(cs.proposal?.deferredIntentIds).toEqual([older]);
-    expect(promptOf(provider.calls.find((c) => c.json?.name === 'producer_merge-summary'))).toContain("Handed back for a full merge (they will wait in the next change-set): " + older);
+    expect(cs.proposal?.summary).toContain("wait for a full merge:\n- Make Jane 72: Jane's age is a story fact");
+    expect(cs.proposal?.summary).toContain('- chapter-01.md: Fixed the quotes.');
 
     // Accepting is unchanged; the story change waits for the next merge.
     await act({ action: 'accept' });
     expect(await store.read('output/v0002/draft/chapter-02.md')).toBe('Roger said “bye” and left the room.\n');
     expect(await store.read('assistant/sauce/style.md')).toContain('Curly quotation marks throughout.');
     expect((await changeSet()).intents.map((i) => i.id)).toEqual([older]);
+  });
+
+  // Project N, 2026-12-28: a squash of direct edits alone went a second round for fixes the Producer
+  // recommended, which no squash stage made, and then asked for a third.
+  it('squashes in one pass: corrections to accept or reject, and suggestions that wait for a full merge', async () => {
+    const { app, pid, store, act, record, changeSet } = await setup();
+    await store.writeVersion(1, { 'draft/chapter-01.md': 'Jane said hi.\n\nThe end.\n', 'draft/chapter-02.md': 'Roger left teh room.\n\nHe ran.\n' });
+    await app.inject({ method: 'PUT', url: `/api/projects/${pid}/file`, payload: { path: 'output/v0001/draft/chapter-01.md', content: 'Jane said hello.\n\nThe end.\n' } });
+    const fix = (path: string, find: string, replace: string) => ({ path, edits: [{ find, replace }], content: '', remove: false, intentIds: [], rewritesVerbatim: [] });
+    use({
+      proofreader_proofread: (req) =>
+        (req.messages.at(-1)?.content ?? '').includes('# Task: proofread chapter-02.md')
+          ? {
+              files: [fix('chapter-02.md', 'left teh room', 'left the room'), fix('chapter-02.md', 'He ran.', 'He ran!')],
+              suggestions: [
+                { text: 'Roger leaves by the window here and the door in chapter 1.', suggestion: 'Use the door in both.' },
+                { text: 'Roger is 40 here.', suggestion: 'Make him 41.' },
+              ],
+              notes: '',
+            }
+          : { files: [], suggestions: [], notes: '' },
+    });
+    // Rounds and accepting by itself belong to a full merge; a squash ignores them.
+    await act({ action: 'start', parameters: { ...ONE_ROUND, kind: 'squash', proofread: 'whole', maxRounds: 3, stopAt: 'none', atEnd: 'accept' } });
+    const done = await record();
+    expect(done).toMatchObject({ state: 'approving', summary: { rounds: 1 } });
+    expect(done.actions.map((a) => a.id).sort()).toEqual(['abandon', 'accept']);
+    expect(provider.names()).not.toContain('producer_merge-summary');
+    expect(done.review?.decisions.map((d) => [d.from, d.text, d.suggestion])).toEqual([
+      ['proofreader', 'chapter-02.md: Roger leaves by the window here and the door in chapter 1.', 'chapter-02.md: Use the door in both.'],
+      ['proofreader', 'chapter-02.md: Roger is 40 here.', 'chapter-02.md: Make him 41.'],
+    ]);
+
+    // One correction turned down, one suggestion approved.
+    const units = done.changes.find((c) => c.path === 'draft/chapter-02.md')?.units ?? [];
+    expect(units).toHaveLength(2);
+    const review = await app.inject({
+      method: 'PUT',
+      url: `/api/projects/${pid}/merge/review`,
+      payload: { mergeId: done.review?.mergeId, changes: { [units[1] ?? '']: { accept: false, reason: '' } }, decisions: { [done.review?.decisions[0]?.id ?? '']: { choice: 'suggested', text: '' } } },
+    });
+    expect(review.statusCode).toBe(200);
+    const outcome = (await record()).review?.outcome.join(' ');
+    expect(outcome).toContain('1 rejected change keeps the text of v0001.');
+    expect(outcome).toContain("1 suggestion waits as an intent for a full merge. 1 suggestion you didn't answer is dropped.");
+    await act({ action: 'accept' });
+    expect(await store.read('output/v0002/draft/chapter-01.md')).toBe('Jane said hello.\n\nThe end.\n');
+    expect(await store.read('output/v0002/draft/chapter-02.md')).toBe('Roger left the room.\n\nHe ran.\n');
+    // Rejecting a correction asks for nothing; only the approved suggestion waits.
+    expect((await changeSet()).intents.map((i) => i.summary)).toEqual(['chapter-02.md: Use the door in both.']);
   });
 
   it('saves the author’s edits as they are, with no agent, and leaves what needs one waiting', async () => {

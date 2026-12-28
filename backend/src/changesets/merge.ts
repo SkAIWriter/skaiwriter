@@ -94,13 +94,14 @@ export const STAGES = [
   { id: 'summary', label: 'The Producer is writing up the run' },
 ] as const;
 /**
- * A squash merge (`parameters.kind`): the author's edits and chat instructions, then a
- * proofread, then the write-up. No sauce plan, candidates, checkers, catch-up or fact-check.
+ * A squash merge (`parameters.kind`): one pass of the author's edits and chat instructions, then a
+ * proofread. No sauce plan, candidates, checkers, catch-up or fact-check, and no Producer: until
+ * 2026-12-28 its write-up recommended changes for another round, which no squash stage made.
  */
 export const SQUASH_STAGES = [
   { id: 'edit', label: 'Making your edits and instructions' },
   { id: 'proofread', label: 'The Proofreader is reading the chapters' },
-  { id: 'summary', label: 'The Producer is writing up the run' },
+  { id: 'summary', label: 'Writing up the changes' },
 ] as const;
 export type StageId = (typeof STAGES)[number]['id'] | (typeof SQUASH_STAGES)[number]['id'];
 
@@ -1001,11 +1002,11 @@ export async function runRound(store: ProjectStore, ctl: RoundControl): Promise<
               context: squashMaterial,
               brief: [
                 `# Task: proofread ${c.path}`,
-                'Fix what is plainly wrong in this chapter, as exact-passage edits: spelling, typos, punctuation, grammar, and anything against the book’s style (sauce style.md and the rules below). Leave choices as they are; ask about a slip you can’t tell from a choice.',
+                'Fix what is plainly wrong in this chapter, as exact-passage edits: spelling, typos, punctuation, grammar, and anything against the book’s style (sauce style.md and the rules below). Leave choices as they are. Whatever goes beyond a correction, leave in the text and put under suggestions.',
                 s.styleRules.length ? `## Style rules the author gave in this merge (apply them throughout this chapter)\n\n${s.styleRules.map((r) => `- ${r}`).join('\n')}` : '',
                 renderFiles('The chapter as it stands', { [c.path]: c.text }),
                 c.before !== undefined && c.before !== c.text
-                  ? `${renderFiles(`The chapter as committed in v${baseVersion}, before this merge`, { [c.path]: c.before })}\n\nThis merge changed the chapter. Report under beyondWording any change that alters the story rather than the wording.`
+                  ? `${renderFiles(`The chapter as committed in v${baseVersion}, before this merge`, { [c.path]: c.before })}\n\nThis merge changed the chapter. Where a change alters the story rather than the wording, say so under suggestions: sauce should follow it.`
                   : '',
                 WRITE_RULE,
               ]
@@ -1027,10 +1028,10 @@ export async function runRound(store: ProjectStore, ctl: RoundControl): Promise<
           continue;
         }
         // Only this chapter: a proofread of one file never writes another.
-        const own = { ...r.output, files: r.output.files.filter((f) => cleanPath(f.path, 'draft') === c.path), keptConflicts: [] };
+        const own = { ...r.output, files: r.output.files.filter((f) => cleanPath(f.path, 'draft') === c.path), keptConflicts: [], questions: [] };
         await applyDraft(s, own, `proofreader · ${r.model}`, 'proofreader', 'proofread', squashMaterial);
-        for (const text of r.output.beyondWording) {
-          s.editFindings.push({ agent: 'proofreader', severity: 'warning', resolved: false, escalated: true, text: `${c.path}: ${text} This goes beyond wording, and a squash doesn't update sauce for it; a full merge would.` });
+        for (const { text, suggestion } of r.output.suggestions) {
+          s.editFindings.push({ agent: 'proofreader', severity: 'warning', resolved: false, escalated: true, text: `${c.path}: ${text}`, ...(suggestion.trim() ? { suggestion: `${c.path}: ${suggestion.trim()}` } : {}) });
         }
       }
     },
@@ -1112,7 +1113,33 @@ export async function runRound(store: ProjectStore, ctl: RoundControl): Promise<
 
   return writeUp(w.state);
 
-  /** The proposal: every change, finding and question, written up by the Producer. */
+  /** What a squash did, told from its own records: no model writes it up, so nothing is added to what the author asked for. */
+  function squashAccount(s: RoundState): z.infer<typeof SummaryOut> {
+    const n = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`;
+    const edits = intents.filter((i) => i.source === 'canvas').length;
+    const deferred = new Set(s.deferred.map((d) => d.intentId));
+    const requests = intents.filter((i) => i.source !== 'canvas' && !deferred.has(i.id)).length;
+    const read = Object.entries(w.calls).flatMap(([key, saved]) => {
+      if (!key.startsWith('proofread:')) return [];
+      const run = ProofreadRun.safeParse(saved);
+      return run.success && 'output' in run.data ? [{ path: key.slice('proofread:'.length), notes: run.data.output.notes.trim(), corrected: run.data.output.files.length > 0 }] : [];
+    });
+    const corrected = read.filter((r) => r.corrected);
+    const summary = [
+      [
+        'A squash is one pass.',
+        ...(edits ? [`${n(edits, 'edit')} of yours went in as you typed ${edits === 1 ? 'it' : 'them'}.`] : []),
+        ...(requests ? [`${n(requests, 'request')} went to the Drafter as wording changes.`] : []),
+        `The Proofreader read ${n(read.length, 'chapter')} and corrected ${corrected.length}.`,
+      ].join(' '),
+      ...(s.styleRules.length ? [`Style rules applied:\n${s.styleRules.map((r) => `- ${r}`).join('\n')}`] : []),
+      ...(s.deferred.length ? [`These change the story, so they wait for a full merge:\n${s.deferred.map((d) => `- ${intents.find((i) => i.id === d.intentId)?.summary ?? d.intentId}: ${d.why}`).join('\n')}`] : []),
+      ...(corrected.some((r) => r.notes) ? [`What the Proofreader corrected:\n${sortPaths(corrected.map((r) => r.path)).map((p) => `- ${p}: ${corrected.find((r) => r.path === p)?.notes || 'see the changes'}`).join('\n')}`] : []),
+    ].join('\n\n');
+    return { summary, decisions: [], proposedFixes: [], fixesLevel: 'none', repeated: 0, questions: s.questions.map((q) => ({ ...q, suggestion: '' })), openFindings: [], consult: '' };
+  }
+
+  /** The proposal: every change, finding and question, written up by the Producer, or for a squash from its records. */
   async function writeUp(s: RoundState): Promise<Proposal> {
     const plan = squash ? null : planRun();
     const questions = [...s.questions];
@@ -1135,9 +1162,10 @@ export async function runRound(store: ProjectStore, ctl: RoundControl): Promise<
 
     let findings: Finding[] = [...s.provenanceFindings, ...s.findings, ...s.factFindings];
     // The author should never find their edit quietly changed.
+    // A squash's review is all corrections, each shown; a warning per chapter on top would be one more thing to answer.
     for (const [path, edit] of await authorDraftEdits(store, intents, baseVersion)) {
       const after = s.draftAfter[path];
-      if (after === undefined || after === edit.text) continue;
+      if (squash || after === undefined || after === edit.text) continue;
       findings.push({ agent: 'producer', severity: 'warning', resolved: false, escalated: true, text: `Your edit to ${path} was changed in this run (by ${(s.writers[`${DRAFT_PREFIX}${path}`] ?? []).filter((x) => x !== 'author').join(', ') || 'a writer'}). Compare it with your text in the diff; comment to put your words back.` });
     }
 
@@ -1158,7 +1186,7 @@ export async function runRound(store: ProjectStore, ctl: RoundControl): Promise<
     findings = [...findings, ...accountForPlan(planned, fileChanges, findings)];
 
     const asked = cs.comments.filter((c) => c.from === 'fixes').map((c) => c.text);
-    const summary = await memo('summary', SummaryRun, async () => {
+    const writeUpByProducer = async (): Promise<z.infer<typeof SummaryRun>> => {
       const r = await runAgent({
         store,
         agent: 'producer',
@@ -1184,9 +1212,7 @@ export async function runRound(store: ProjectStore, ctl: RoundControl): Promise<
           renderGuidance(merge),
           await renderIntents(store, intents),
           `## File changes\n\n${fileChanges.map((c) => `- ${c.path} (intents: ${c.intentIds.join(', ') || 'none'})${c.rewritesVerbatim.length ? ' — rewrites verbatim author text' : ''}`).join('\n') || '(none)'}`,
-          squash
-            ? `## A squash merge\n\nThe author's edits and instructions as wording changes, then a proofread of ${merge.parameters.proofread === 'touched' ? 'the chapters this merge changed' : 'every chapter'}; no sauce update, candidates or checkers.${s.styleRules.length ? `\n\nStyle rules applied: ${s.styleRules.join(' / ')}` : ''}${s.deferred.length ? `\n\nHanded back for a full merge (they will wait in the next change-set): ${s.deferred.map((d) => `${d.intentId}: ${d.why}`).join(' / ')}` : ''}`
-            : `## Agent notes\n\nContinuity: ${plan?.output.notes || '(none)'}${chapterPlanSaved()?.notes ? `\n\nContinuity, on the chapter plan: ${chapterPlanSaved()?.notes}` : ''}`,
+          `## Agent notes\n\nContinuity: ${plan?.output.notes || '(none)'}${chapterPlanSaved()?.notes ? `\n\nContinuity, on the chapter plan: ${chapterPlanSaved()?.notes}` : ''}`,
           plannedImages.length ? `## Pictures planned\n\nMade when the author accepts, for about $${plannedUsd.toFixed(2)}:\n${plannedImages.map((p) => `- ${p.caption} (${p.path})`).join('\n')}${s.planned?.notes ? `\n\nPlanning notes: ${s.planned.notes}` : ''}` : '',
           renderEnsembles('Chapters written several ways and composed in this run', s.ensembles.filter((e) => s.composedNow.includes(e.path))),
           // 2026-12-05: a Project N chapter's notes from an early round said legal.md still needed a fix that a
@@ -1206,7 +1232,8 @@ export async function runRound(store: ProjectStore, ctl: RoundControl): Promise<
           .join('\n\n'),
       });
       return { output: r.output, model: r.model, consulted: r.consulted ?? null };
-    });
+    };
+    const summary = squash ? { output: squashAccount(s), consulted: null } : await memo('summary', SummaryRun, writeUpByProducer);
 
     const out = summary.output;
     log.info({ projectId: store.projectId, changes: fileChanges.length, findings: findings.length }, 'Merge round complete');

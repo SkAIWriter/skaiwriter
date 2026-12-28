@@ -3,6 +3,7 @@ import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import Markdown from 'react-markdown';
 import { ChevronDown, ChevronRight, FilePen, ImageIcon, Loader2, MessageSquare, Mic, Quote, Upload } from 'lucide-react';
 import {
+  hasRounds,
   MERGE_KINDS,
   MERGE_STATES,
   PROOFREAD_SCOPES,
@@ -236,12 +237,12 @@ function Configure({ record, client, busy, onStart, onChanged }: MergePageProps 
       ) : (
         <>
           <GuidanceField value={guidance} onChange={setGuidance} />
-          <EstimateLine estimate={estimate} />
+          <EstimateLine estimate={estimate} rounds={hasRounds(parameters.kind)} />
         </>
       )}
       {start && (
         <div className="flex justify-end">
-          <Button variant="primary" disabled={busy || !taken.length || !estimate.data || estimate.data.exceedsCap} onClick={() => onStart({ action: 'start', intentIds: taken, parameters, guidance: asIs ? '' : guidance })} title={asIs ? undefined : actionWords('start').detail}>
+          <Button variant="primary" disabled={busy || !taken.length || !estimate.data || estimate.data.exceedsCap} onClick={() => onStart({ action: 'start', intentIds: taken, parameters, guidance: asIs ? '' : guidance })} title={hasRounds(parameters.kind) ? actionWords('start').detail : undefined}>
             {asIs ? `Save as ${versionName(record.latestVersion + 1)}` : actionWords('start').label}
             {estimate.data && !asIs ? ` (likely about ${usd(estimate.data.likelyUsd)} a round)` : ''}
           </Button>
@@ -256,14 +257,14 @@ function useEstimate(client: MergeClient, req: Pick<MergeActionRequest, 'action'
   return useQuery({ queryKey: ['merge-estimate', req], queryFn: () => client.estimate(req), enabled, gcTime: 0, placeholderData: keepPreviousData });
 }
 
-function EstimateLine({ estimate }: { estimate: ReturnType<typeof useEstimate> }) {
+function EstimateLine({ estimate, rounds }: { estimate: ReturnType<typeof useEstimate>; rounds: boolean }) {
   const e = estimate.data;
   return (
     <div className="text-xs text-muted">
       <ErrorNote error={estimate.error} />
       {e ? (
         <p>
-          One round is likely about {usd(e.likelyUsd)}, and at most about {usd(e.mostUsd)} if it writes a new chapter several ways and needs every revision ({e.calls} model calls).
+          {rounds ? 'One round' : 'It'} is likely about {usd(e.likelyUsd)}, and at most about {usd(e.mostUsd)}{rounds ? ' if it writes a new chapter several ways and needs every revision' : ''} ({e.calls} model calls).
         </p>
       ) : (
         !estimate.error && <p>Estimating…</p>
@@ -277,7 +278,7 @@ const KIND_WORDS: Record<MergeKind, { label: string; note: string }> = {
   full: { label: 'Full merge', note: 'Sauce is updated first, new and rewritten chapters are written several ways, and every checker reviews the draft.' },
   squash: {
     label: 'Squash: wording changes and a proofread',
-    note: 'Your direct edits and chat instructions are made as wording changes, then the chapters are proofread for spelling, punctuation, grammar and consistency. No sauce update, candidates or checkers. Anything that changes the story waits for a full merge.',
+    note: 'One pass: your edits and wording requests go in, and the chapters are proofread for spelling, punctuation, grammar and consistent style. You review every change. Anything more the Proofreader notices is a suggestion you can keep for a full merge.',
   },
   'as-is': {
     label: 'As is: save my edits, no agents',
@@ -301,7 +302,7 @@ export function ParametersFields({ value, onChange, suggestedBudgetUsd }: { valu
   const field = 'w-full rounded-md border border-line bg-bg px-2 py-1.5 text-sm outline-none focus:border-accent';
   const set = (p: Partial<MergeParameters>) => onChange({ ...value, ...p });
   return (
-    <Fieldset legend="How the merge runs" note={value.kind === 'as-is' ? '' : "It runs round after round with the Producer's recommendations, and stops at whichever of these comes first."}>
+    <Fieldset legend="How the merge runs" note={!hasRounds(value.kind) ? '' : "It runs round after round with the Producer's recommendations, and stops at whichever of these comes first."}>
       <div className="grid gap-3 text-sm sm:grid-cols-2">
         <fieldset className="sm:col-span-2">
           <legend className="mb-1 font-medium">
@@ -328,20 +329,26 @@ export function ParametersFields({ value, onChange, suggestedBudgetUsd }: { valu
         </fieldset>
         {value.kind !== 'as-is' && (
           <>
-            <label className="block">
-              <span className="mb-1 block font-medium">Rounds at most</span>
-              <input type="number" min={1} max={10} value={value.maxRounds} onChange={(e) => set({ maxRounds: Math.min(10, Math.max(1, Number(e.target.value) || 1)) })} className={field} />
-              <span className="mt-0.5 block text-xs text-muted">One round is a single pass.</span>
-            </label>
+            {hasRounds(value.kind) && (
+              <label className="block">
+                <span className="mb-1 block font-medium">Rounds at most</span>
+                <input type="number" min={1} max={10} value={value.maxRounds} onChange={(e) => set({ maxRounds: Math.min(10, Math.max(1, Number(e.target.value) || 1)) })} className={field} />
+                <span className="mt-0.5 block text-xs text-muted">One round is a single pass.</span>
+              </label>
+            )}
             <label className="block">
               <span className="mb-1 block font-medium">Budget for the whole merge (US$)</span>
               <input type="number" min={0.5} step="0.5" value={value.budgetUsd} onChange={(e) => set({ budgetUsd: Math.max(0.5, Number(e.target.value) || 0.5) })} className={field} />
               {suggestedBudgetUsd !== undefined && suggestedBudgetUsd !== value.budgetUsd && (
                 <button type="button" className="mt-0.5 block text-xs text-accent hover:underline" onClick={() => set({ budgetUsd: suggestedBudgetUsd })}>
-                  Use {usd(suggestedBudgetUsd)}, suggested for {value.maxRounds} round{value.maxRounds === 1 ? '' : 's'}
+                  Use {usd(suggestedBudgetUsd)}, suggested{hasRounds(value.kind) && ` for ${value.maxRounds} round${value.maxRounds === 1 ? '' : 's'}`}
                 </button>
               )}
             </label>
+          </>
+        )}
+        {hasRounds(value.kind) && (
+          <>
             <label className="block sm:col-span-2">
               <span className="mb-1 block font-medium">The Producer is watching over the rounds and making recommendations. When do you want it to stop?</span>
               <select value={value.stopAt} onChange={(e) => set({ stopAt: STOP_LEVELS.find((l) => l === e.target.value) ?? value.stopAt })} className={field}>
@@ -413,7 +420,7 @@ function Running({ record }: { record: MergeRecord }) {
         <div className="h-full bg-accent transition-all" style={{ width: `${share}%` }} />
       </div>
       <p className="text-xs text-muted">
-        {p.stages ? `Stage ${p.stage} of ${p.stages} · ` : ''}Round {p.round} of at most {p.rounds} · {usd(p.spentUsd)} so far
+        {p.stages ? `Stage ${p.stage} of ${p.stages} · ` : ''}{p.rounds > 1 ? `Round ${p.round} of at most ${p.rounds} · ` : ''}{usd(p.spentUsd)} so far
       </p>
       {p.pausing && <p className="text-sm text-muted">Pausing at the end of this stage…</p>}
     </div>
@@ -451,7 +458,7 @@ function Paused({ record, client, busy, onResume, onAskProducer }: MergePageProp
             </button>
           )}
           {takesParameters && changing && <ParametersFields value={parameters} onChange={setParameters} suggestedBudgetUsd={estimate.data?.suggestedBudgetUsd} />}
-          {estimate.data && <p className="text-xs text-muted">The rest of this round is likely under {usd(estimate.data.likelyUsd)}; finished stages are not paid for again.</p>}
+          {estimate.data && <p className="text-xs text-muted">The rest of {hasRounds(record.parameters.kind) ? 'this round' : 'the merge'} is likely under {usd(estimate.data.likelyUsd)}; finished stages are not paid for again.</p>}
           <CapWarning show={estimate.data?.exceedsCap} />
           <div className="flex items-center gap-4">
             <p className="flex-1 text-sm text-muted">{actionWords('resume').detail}</p>
@@ -478,7 +485,7 @@ function Approving({ record }: { record: MergeRecord }) {
         <Tile label="Changes" value={`${s.changes.chapters} chapter${s.changes.chapters === 1 ? '' : 's'}, ${s.changes.sauceFiles} sauce${s.changes.pictures ? `, ${s.changes.pictures} picture${s.changes.pictures === 1 ? '' : 's'}` : ''}`} />
         <Tile label="Left for you to decide" value={String(record.review?.decisions.length ?? 0)} tone={record.review?.decisions.length ? 'accent' : undefined} />
         <Tile label="Cost" value={usd(s.costUsd)} />
-        <Tile label="Rounds" value={`${s.rounds} in ${duration(s.seconds)}`} />
+        {s.rounds > 1 || hasRounds(record.parameters.kind) ? <Tile label="Rounds" value={`${s.rounds} in ${duration(s.seconds)}`} /> : <Tile label="Time" value={duration(s.seconds)} />}
       </dl>
       {s.ended && <p className="text-sm">{s.ended}</p>}
       {s.errors.length > 0 && (

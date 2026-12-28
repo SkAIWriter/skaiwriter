@@ -440,10 +440,10 @@ The author can review one file by ear, talking back as they listen. This is for 
 
 - The author ticks the intents to include. **Unchosen intents wait for the next merge.** When intents belong together, including them all is the author's job.
 - **The chosen intents lock when the merge starts.** Changing an included intent, adding one, or taking one out means restarting the merge: the agents' work so far is put away (a copy archived) and the page returns to Configuring.
-- **A merge is always automatic.** The parameters are: the most rounds, the level of recommendation at which it stops, a budget, whether it stops when a round is no better than the one before, and whether it waits for approval at the end or accepts when nothing is open. A one-round merge is a single pass. There is no separate auto mode.
+- **A merge is always automatic.** A full merge's parameters are: the most rounds, the level of recommendation at which it stops, a budget, whether it stops when a round is no better than the one before, and whether it waits for approval at the end or accepts when nothing is open. A one-round merge is a single pass. There is no separate auto mode.
 - **There are three kinds of merge:**
-  - **Full:** every stage, from sauce to fact-check.
-  - **Squash:** the author's edits and instructions as wording changes, then a proofread. No sauce update, candidates or checkers; anything that changes the story waits for a full merge.
+  - **Full:** every stage, from sauce to fact-check. **The only kind with rounds, and the only one where the Producer recommends changes.**
+  - **Squash** (2026-12-28, A.21): one nearly mechanical pass. The author's edits go in as typed, their wording requests are made, and the Proofreader corrects what is plainly wrong. No sauce update, candidates, checkers or Producer; a request that changes the story waits for a full merge. It ends in two things the author decides: **file changes**, each accepted or rejected, and **suggestions**, what the Proofreader noticed and did not change, each approved as an intent for a full merge or dropped. It always waits for the review. A rejected change puts the old text back, and becomes an intent only when the author says what they want instead.
   - **As is** (2026-12-28): the author's direct edits become the next version exactly as typed. No agent runs, so it is free, needs no key, and is saved at once with nothing to review. Only the author's own edits of the current version can go in; chat requests, uploads and edits of an older version stay waiting. Sauce changes only where the author edited it.
   - An info icon beside the choice opens a table comparing what the three do.
 - An optional note of guidance for this merge, kept as author input.
@@ -474,7 +474,7 @@ The author can review one file by ear, talking back as they listen. This is for 
 
 - The summary gives what changed (chapters, sauce files, pictures), how many decisions are left for the author, the cost, the rounds and time, and any problems it met and got past.
 - **Review and accept** has three steps. Every choice is saved as it is made, so the author can leave and come back. Nothing in the project changes until the end.
-  1. **Changes**, one diff at a time, each accepted or rejected, with an optional reason. A changed chapter is decided passage by passage; sauce, and a new or removed chapter, as a whole file. The author can accept the rest of a file, or all sauce, at once. **A rejected change goes back into the intents**, with the reason and a note in front: the author decided to exclude this change from the last merge.
+  1. **Changes**, one diff at a time, each accepted or rejected, with an optional reason. A changed chapter is decided passage by passage; sauce, and a new or removed chapter, as a whole file. The author can accept everything still open, the rest of a file, or all sauce, at once. **A rejected change goes back into the intents** (in a squash, only with a reason), with the reason and a note in front: the author decided to exclude this change from the last merge.
   2. **Decisions**: everything the agents left open, from whichever agent, in one list without repeats. For each, the author does what is suggested, leaves it, or tells the Producer what to do. **What they ask for becomes an intent for the next merge.**
   3. **Save**: what saving will do, in plain words, then vNNNN.
 - What the author did not look at is accepted, and a decision they skipped is left as it is; the last step says how many of each.
@@ -976,3 +976,11 @@ This appendix reproduces everything the author wrote during the design conversat
 *Context: 2026-12-28. The author agreed that a rename saves a version at once, and that a request to update sauce is ticked by default.*
 
 > lets do a rename option on the draft files. first, what would that look like as a code operation, ie no agents (so its up to the writer to ensure continuity etc.)
+
+### A.21 A squash is one pass
+
+*Context: 2026-12-28, after a two-round squash whose Producer recommended changes that no squash stage could make.*
+
+> The squash should me a nearly mechanical operation that makes my edits official checks a few things. If it has producer-level changes, those would likely be a full merge, right? How about we only allow multiple rounds on full merges? then the simpler merges would result in either file changes that I approve or intent candidates for a full merge that I also approve.
+
+> comparing to v0016 is not a problem. I'm fine with reviewing all the changes, mine and proofers. just make sure I have an "accept all" option. [...] (1) squash can do wording changes but the final simplest form of merge cannot (2) no producer ideas except in full merges (3) no save without review.

@@ -13,6 +13,38 @@ interface Unit {
   change: MergeChange;
 }
 
+/**
+ * What the choices mean depends on the kind of merge. A squash only corrects, so rejecting puts the
+ * old text back, and what is left over are suggestions the author approves for a full merge.
+ */
+const REVIEW_WORDS = {
+  full: {
+    step: 'Decisions',
+    reject: () => '',
+    reason: 'Why, or what you want instead (optional). It goes back into your intents with this.',
+    intro: 'The agents left these open. Nothing here changes this version: what you ask for becomes an intent for the next merge. Anything you skip stays as it is.',
+    none: 'The agents left nothing open.',
+    suggested: "Do what's suggested",
+    leave: 'Leave it',
+    said: { suggested: 'You: do what is suggested', leave: 'You: leave it as it is' },
+    kept: 'for the next merge',
+    left: 'left as it is',
+  },
+  squash: {
+    step: 'Suggestions',
+    reject: (from: string) => `This puts back the text of ${from} here, your own edit of the passage included.`,
+    reason: 'What you want instead (optional). With this it also becomes an intent; without, nothing more happens.',
+    intro: 'These were noticed and not changed. The ones you approve wait as intents for a full merge. The rest are dropped.',
+    none: 'There are no suggestions.',
+    suggested: 'Approve',
+    leave: 'Drop it',
+    said: { suggested: 'You approved this', leave: 'You dropped this' },
+    kept: 'for a full merge',
+    left: 'dropped',
+  },
+};
+type ReviewWords = (typeof REVIEW_WORDS)['full' | 'squash'];
+
 /** Laid over what the record says until a poll brings the same. */
 function overlay<T>(saved: Record<string, T>, mine: Record<string, T | null>): Record<string, T> {
   return Object.fromEntries(Object.entries({ ...saved, ...mine }).filter((e): e is [string, T] => e[1] !== null));
@@ -73,9 +105,10 @@ export function Review({
   const answered = review.decisions.filter((d) => answers.decisions[d.id]).length;
   const [step, setStep] = useState<Step>(units.length && seen < units.length ? 'changes' : review.decisions.length && answered < review.decisions.length ? 'decisions' : 'save');
   const next = versionName(record.latestVersion + 1);
+  const words = REVIEW_WORDS[record.parameters.kind === 'squash' ? 'squash' : 'full'];
   const steps: { id: Step; label: string; note: string }[] = [
     { id: 'changes', label: 'Changes', note: `${seen} of ${units.length}` },
-    { id: 'decisions', label: 'Decisions', note: `${answered} of ${review.decisions.length}` },
+    { id: 'decisions', label: words.step, note: `${answered} of ${review.decisions.length}` },
     { id: 'save', label: `Save ${next}`, note: '' },
   ];
 
@@ -102,9 +135,9 @@ export function Review({
       </div>
       <ErrorNote error={error} />
       {step === 'changes' && (
-        <Changes pid={pid} mergeId={review.mergeId} units={units} answers={answers.changes} client={client} onDecide={(changes) => save({ changes })} onDone={() => setStep(review.decisions.length ? 'decisions' : 'save')} onOpenFile={onOpenFile} />
+        <Changes pid={pid} mergeId={review.mergeId} units={units} answers={answers.changes} words={words} from={versionName(record.latestVersion)} client={client} onDecide={(changes) => save({ changes })} onDone={() => setStep(review.decisions.length ? 'decisions' : 'save')} onOpenFile={onOpenFile} />
       )}
-      {step === 'decisions' && <Decisions decisions={review.decisions} answers={answers.decisions} onAnswer={(id, a) => save({ decisions: { [id]: a } })} onDone={() => setStep('save')} />}
+      {step === 'decisions' && <Decisions decisions={review.decisions} answers={answers.decisions} words={words} onAnswer={(id, a) => save({ decisions: { [id]: a } })} onDone={() => setStep('save')} />}
       {step === 'save' && <Save outcome={review.outcome} next={next} client={client} waiting={saving > 0} busy={busy} onAccept={onAccept} />}
     </section>
   );
@@ -119,6 +152,8 @@ function Changes({
   mergeId,
   units,
   answers,
+  words,
+  from,
   client,
   onDecide,
   onDone,
@@ -128,6 +163,9 @@ function Changes({
   mergeId: string;
   units: Unit[];
   answers: Record<string, MergeVerdict>;
+  words: ReviewWords;
+  /** The version the changes are compared with. */
+  from: string;
   client: MergeClient;
   onDecide: (changes: Record<string, MergeVerdict | null>) => void;
   onDone: () => void;
@@ -166,11 +204,19 @@ function Changes({
   const openIn = (match: (u: Unit) => boolean) => units.filter((u) => match(u) && !answers[u.id]).map((u) => u.id);
   const restOfFile = openIn((u) => u.change.path === change.path);
   const allSauce = openIn((u) => u.change.kind === 'sauce');
+  const allOpen = openIn(() => true);
   const inFile = change.units.indexOf(unit.id) + 1;
 
   // Scroll anchoring off: when a change's text loaded, the browser moved the page to keep the buttons still.
   return (
     <div className="space-y-3 [overflow-anchor:none]">
+      {allOpen.length > 1 && (
+        <div className="flex justify-end">
+          <Button onClick={() => decide(allOpen, accept)} title="Accepts every change you haven't answered yet. Ones you rejected stay rejected, and you can still go back and change any.">
+            <Check size={15} /> Accept all{allOpen.length < units.length ? ' the rest' : ''} ({allOpen.length})
+          </Button>
+        </div>
+      )}
       <Files units={units} answers={answers} current={change.path} onGo={(path) => go(Math.max(0, units.findIndex((u) => u.change.path === path)))} />
       <div ref={top} className="scroll-mt-4 rounded-lg border border-line bg-surface px-4 pt-4">
         <div className="flex flex-wrap items-center gap-2">
@@ -192,13 +238,14 @@ function Changes({
         <div role="group" aria-label="Your answer" className="sticky bottom-0 -mx-4 mt-3 rounded-b-lg border-t border-line bg-surface px-4 py-3">
           {rejecting !== null ? (
             <div className="space-y-2">
+              {words.reject(from) && <p className="text-sm text-muted">{words.reject(from)}</p>}
               <textarea
                 autoFocus
                 aria-label="Why reject it?"
                 value={rejecting}
                 onChange={(e) => setRejecting(e.target.value)}
                 rows={2}
-                placeholder="Why, or what you want instead (optional). It goes back into your intents with this."
+                placeholder={words.reason}
                 className="w-full rounded-md border border-line bg-bg p-2 text-sm outline-none focus:border-accent"
               />
               <div className="flex justify-end gap-2">
@@ -316,17 +363,15 @@ function UnitText({ pid, mergeId, unit, client }: { pid: string; mergeId: string
 /* Decisions                                                           */
 /* ------------------------------------------------------------------ */
 
-function Decisions({ decisions, answers, onAnswer, onDone }: { decisions: MergeDecision[]; answers: Record<string, MergeAnswer>; onAnswer: (id: string, a: MergeAnswer | null) => void; onDone: () => void }) {
+function Decisions({ decisions, answers, words, onAnswer, onDone }: { decisions: MergeDecision[]; answers: Record<string, MergeAnswer>; words: ReviewWords; onAnswer: (id: string, a: MergeAnswer | null) => void; onDone: () => void }) {
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted">
-        {decisions.length
-          ? 'The agents left these open. Nothing here changes this version: what you ask for becomes an intent for the next merge. Anything you skip stays as it is.'
-          : 'The agents left nothing open.'}
+        {decisions.length ? words.intro : words.none}
       </p>
       <ul className="space-y-3">
         {decisions.map((d, i) => (
-          <DecisionCard key={d.id} decision={d} n={i + 1} answer={answers[d.id]} onAnswer={(a) => onAnswer(d.id, a)} />
+          <DecisionCard key={d.id} decision={d} n={i + 1} answer={answers[d.id]} words={words} onAnswer={(a) => onAnswer(d.id, a)} />
         ))}
       </ul>
       <div className="flex justify-end">
@@ -338,16 +383,16 @@ function Decisions({ decisions, answers, onAnswer, onDone }: { decisions: MergeD
   );
 }
 
-function DecisionCard({ decision, n, answer, onAnswer }: { decision: MergeDecision; n: number; answer: MergeAnswer | undefined; onAnswer: (a: MergeAnswer | null) => void }) {
+function DecisionCard({ decision, n, answer, words, onAnswer }: { decision: MergeDecision; n: number; answer: MergeAnswer | undefined; words: ReviewWords; onAnswer: (a: MergeAnswer | null) => void }) {
   const [telling, setTelling] = useState<string | null>(null);
-  const said = answer && { suggested: 'You: do what is suggested', leave: 'You: leave it as it is', tell: `You: ${answer.text}` }[answer.choice];
+  const said = answer && { ...words.said, tell: `You: ${answer.text}` }[answer.choice];
   return (
     <li className="rounded-lg border border-line bg-surface p-4 text-sm" aria-label={`Decision ${n}`}>
       <div className="mb-1 flex items-center gap-2 text-xs text-muted">
         <span className="flex-1">
           {n} · from {decision.from}
         </span>
-        {answer && <Badge tone={answer.choice === 'leave' ? 'muted' : 'accent'}>{answer.choice === 'leave' ? 'left as it is' : 'for the next merge'}</Badge>}
+        {answer && <Badge tone={answer.choice === 'leave' ? 'muted' : 'accent'}>{answer.choice === 'leave' ? words.left : words.kept}</Badge>}
       </div>
       <p className="whitespace-pre-wrap">{decision.text}</p>
       {decision.suggestion && decision.suggestion !== decision.text && (
@@ -378,7 +423,7 @@ function DecisionCard({ decision, n, answer, onAnswer }: { decision: MergeDecisi
                 setTelling(null);
               }}
             >
-              Keep this for the next merge
+              Keep this {words.kept}
             </Button>
           </div>
         </div>
@@ -386,11 +431,11 @@ function DecisionCard({ decision, n, answer, onAnswer }: { decision: MergeDecisi
         <div className="mt-3 flex flex-wrap gap-2">
           {decision.suggestion && (
             <Button size="sm" onClick={() => onAnswer({ choice: 'suggested', text: '' })}>
-              Do what's suggested
+              {words.suggested}
             </Button>
           )}
           <Button size="sm" onClick={() => onAnswer({ choice: 'leave', text: '' })}>
-            Leave it
+            {words.leave}
           </Button>
           <Button size="sm" onClick={() => setTelling('')}>
             Tell the Producer…

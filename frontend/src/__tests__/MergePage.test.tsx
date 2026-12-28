@@ -258,6 +258,35 @@ describe('the merge page renders any record (spec §10.4)', () => {
     await waitFor(() => expect(sent).toEqual([{ action: 'accept' }]));
   });
 
+  it('accepts everything still open at once, and leaves a rejection as it is', async () => {
+    const answers = { changes: { 'draft/chapter-01.md#0': { accept: false, reason: '' } }, decisions: {} };
+    const { patches } = show({ ...APPROVING, review: APPROVING.review && { ...APPROVING.review, answers } });
+    fireEvent.click(screen.getByRole('button', { name: ACTION_WORDS.accept.label }));
+    fireEvent.click(screen.getByRole('button', { name: 'Accept all the rest (2)' }));
+    await waitFor(() => expect(Object.keys(patches[0]?.changes ?? {})).toEqual(['draft/chapter-01.md#1', 'sauce/characters/jane.md']));
+    // It leads on to what is left to decide; nothing is saved yet.
+    expect(screen.getByRole('listitem', { name: 'Decision 1' })).toBeTruthy();
+  });
+
+  it('gives a squash no rounds, and its suggestions their own words', () => {
+    show(CONFIGURING);
+    fireEvent.click(screen.getByRole('radio', { name: /^Squash/ }));
+    expect(screen.queryByLabelText(/^Rounds at most/)).toBeNull();
+    expect(screen.queryByText('When the merge rounds end')).toBeNull();
+    expect(screen.getByLabelText(/^Budget for the whole merge/)).toBeTruthy();
+    expect(screen.getByLabelText('What to proofread')).toBeTruthy();
+    cleanup();
+
+    show({ ...APPROVING, parameters: { ...APPROVING.parameters, kind: 'squash' } });
+    fireEvent.click(screen.getByRole('button', { name: ACTION_WORDS.accept.label }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reject…' }));
+    expect(screen.getByText(/^This puts back the text of v0003 here/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /2\. Suggestions/ }));
+    const first = within(screen.getByRole('listitem', { name: 'Decision 1' }));
+    fireEvent.click(first.getByRole('button', { name: 'Approve' }));
+    expect(first.getByText('for a full merge')).toBeTruthy();
+  });
+
   it('comes back to where the author left the review', () => {
     const answers = { changes: { 'draft/chapter-01.md#0': { accept: true, reason: '' } }, decisions: {} };
     show({ ...APPROVING, review: APPROVING.review && { ...APPROVING.review, answers } });

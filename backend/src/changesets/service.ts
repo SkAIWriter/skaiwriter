@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { ChangeSetSchema, FIX_LEVELS, type ChangeSet, type FixLevel, type Intent, type MergeParameters, type MergeRun, type MergeState, type Proposal } from '@skai/shared';
+import { ChangeSetSchema, FIX_LEVELS, hasRounds, type ChangeSet, type FixLevel, type Intent, type MergeParameters, type MergeRun, type MergeState, type Proposal } from '@skai/shared';
 import { move, type MergeFacts } from './mergeMoves';
 import type { ProjectStore } from '../projects/projectStore';
 import { CHANGESET_ARCHIVE_DIR, MERGE_WORK, PENDING_CHANGESET, SAUCE_DIR, VERSION_CHANGESET, VERSION_DRAFT, VERSION_PROVENANCE, VERSION_SAUCE, versionDir } from '../projects/folders';
@@ -68,6 +68,7 @@ export function levelOf(proposal: Proposal): FixLevel {
  * found two new moderate ones, and was stopped as "2 moderate → 2 moderate" with a round left.
  */
 export function producerWants(merge: MergeRun, proposal: Proposal): 'done' | 'stuck' | 'more' {
+  if (!hasRounds(merge.parameters.kind)) return 'done';
   if (FIX_LEVELS.indexOf(levelOf(proposal)) <= FIX_LEVELS.indexOf(merge.parameters.stopAt)) return 'done';
   const before = merge.seen.at(-2);
   return merge.parameters.stopWhenStuck && before && before.fixes > 0 && proposal.repeatedFixes >= before.fixes ? 'stuck' : 'more';

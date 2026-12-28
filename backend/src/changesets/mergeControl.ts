@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { requireModelKey } from '../agents/modelKey';
-import {
+import { hasRounds,
   versionName,
   type ChangeSet,
   type MergeActionRequest,
@@ -81,7 +81,7 @@ export async function estimateAction(store: ProjectStore, req: Pick<MergeActionR
   // The budget covers the whole merge: what it has spent already, and the rounds still to run.
   const sofar = cs?.merge && req.action !== 'start' ? spent - cs.merge.startSpentUsd : 0;
   // Continuing buys one more round; the author can give more.
-  const rounds = req.action === 'continue' ? 1 : req.action === 'resume' ? Math.max(1, parameters.maxRounds - (cs?.merge?.round ?? 1) + 1) : parameters.maxRounds;
+  const rounds = req.action === 'continue' || !hasRounds(parameters.kind) ? 1 : req.action === 'resume' ? Math.max(1, parameters.maxRounds - (cs?.merge?.round ?? 1) + 1) : parameters.maxRounds;
   return {
     likelyUsd: likely,
     mostUsd: round.usd,
@@ -384,6 +384,7 @@ export async function roundOutcome(o: { merge: MergeRun; proposal: Proposal; spe
     const open = proposal.findings.some((f) => f.escalated && !f.resolved);
     return open ? { next: 'approve', ended: 'Your edits are ready, but something about the pictures needs you first.' } : { next: 'accept', ended: 'Your edits are being saved as they are.' };
   }
+  if (p.kind === 'squash') return { next: 'approve', ended: 'Your edits are in and the chapters are proofread. Nothing is saved until you have reviewed it.' };
   const rounds = `${merge.round} round${merge.round === 1 ? '' : 's'}`;
   if (wants === 'done') {
     const left = level === 'none' ? 'no recommendations are left' : `the recommendations left are ${level}`;

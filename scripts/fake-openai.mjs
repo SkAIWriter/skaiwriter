@@ -75,7 +75,7 @@ const replies = {
     handBack: [],
     notes: 'One book-wide rule, for the proofread.',
   }),
-  proofreader_proofread: () => ({ files: [], beyondWording: [], questions: [], notes: 'Nothing plainly wrong.' }),
+  proofreader_proofread: () => ({ files: [], suggestions: [{ text: 'The café is on the shore in one line and in town in another.', suggestion: 'Put the café on the shore throughout.' }], notes: '' }),
   drafter_draft: () => ({
     files: [{ path: 'chapter-01.md', content: '# Chapter 1\n\nSherry left the furnace humming and took the early bus to the shore. By noon her shoulders had gone the colour of brick. She swore at the sky.\n\nAt the café, Roger leaned over the counter and tried his schoolboy French on the waitress. ' + new Date().toISOString().slice(11,19) + '\n', intentIds: [], rewritesVerbatim: [] }],
     rebuttals: [],

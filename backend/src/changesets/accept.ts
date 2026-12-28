@@ -9,7 +9,7 @@ import { imageModel, imageModels } from '../providers/image';
 import { ProviderNotConfiguredError } from '../providers/llm/types';
 import { loadAuthorCorpus } from '../sauce/authorVoice';
 import { overlapPercent } from '../sauce/overlap';
-import { decisionIntents, excludeChanges } from './review';
+import { decisionIntents, excludeChanges, redoFor } from './review';
 import { acceptable, commitProposal, proposedDraft } from './service';
 
 const log = createLogger('Accept');
@@ -64,7 +64,7 @@ async function accepted(store: ProjectStore): Promise<Awaited<ReturnType<typeof 
   const merge = cs.merge;
   if (!merge) return cs;
   const asked = decisionIntents(cs.proposal, merge.review, merge.excludedRef);
-  excludeChanges(cs, merge.excluded, merge.excludedRef);
+  excludeChanges(cs, merge.excluded, merge.excludedRef, redoFor(merge.parameters.kind));
   cs.intents.push(...asked);
   // A chapter kept in part is not the text its share of the author's wording was measured on.
   const inPart = new Set(merge.excluded.filter((e) => e.passages.length).map((e) => e.path));

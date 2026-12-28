@@ -110,8 +110,7 @@ async function plannedCalls(store: ProjectStore, intents: Intent[], scenario: Sc
 
 /**
  * A squash merge's calls: the Drafter for instructions that aren't the author's own edits, one
- * proofread per chapter in scope (the chapter, and before it when the merge changed it), and the
- * write-up. The shared material is the intents and sauce's style file.
+ * proofread per chapter in scope (the chapter, and before it when the merge changed it). The shared material is the intents and sauce's style file.
  */
 async function squashCalls(store: ProjectStore, intents: Intent[], scope: MergeParameters['proofread'], scenario: Scenario): Promise<{ calls: PlannedCall[]; materialT: number }> {
   const sauce = await readSauce(store);
@@ -127,7 +126,6 @@ async function squashCalls(store: ProjectStore, intents: Intent[], scope: MergeP
     const t = tokens(draft[path] ?? '');
     calls.push({ agent: 'proofreader', input: named.has(path) ? t * 2 : t, material: true, output: (scenario === 'worst' ? t / 4 : t / 20) + 1500 });
   }
-  calls.push({ agent: 'producer', input: intentT + 3000, material: false, output: 1500 });
   return { calls, materialT: tokens(sauce[STYLE_FILE] ?? '') + intentT };
 }
 

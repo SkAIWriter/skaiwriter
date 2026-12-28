@@ -53,8 +53,9 @@ const GROUPS: { title: string; rows: Row[] }[] = [
   {
     title: 'Running it',
     rows: [
-      { what: 'Can run several rounds of fixes', full: yes(), squash: yes(), 'as-is': no() },
-      { what: 'You can review before it saves', full: yes(), squash: yes(), 'as-is': no('saves at once') },
+      { what: 'Can run several rounds of fixes', full: yes(), squash: no('one pass'), 'as-is': no() },
+      { what: 'Suggests further changes', full: yes('the Producer and every checker'), squash: partly('only what the Proofreader noticed'), 'as-is': no() },
+      { what: 'You review before it saves', full: yes('unless you turn that off'), squash: yes('always'), 'as-is': no('saves at once') },
       { what: 'Cost', full: says('Highest'), squash: says('Lower'), 'as-is': says('Free') },
     ],
   },

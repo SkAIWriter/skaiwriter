@@ -70,7 +70,10 @@ export function ProjectScreen() {
   useRefreshOnChange(project.data?.latestVersion, tree.refetch);
   // What the finished merge says it saved, until the author has read it.
   const [saved, setSaved] = useState<{ pid: string; notice: string } | null>(null);
-  useMergeSaved(pid, project.data?.merge, (m) => setSaved({ pid, notice: m.notice }));
+  useMergeSaved(pid, project.data?.merge, (m) =>
+    // A poll can land after the version is saved and before the engine has written its notice.
+    setSaved({ pid, notice: m.notice || `Saved as ${versionName(m.latestVersion)}.` }),
+  );
   const closeSaved = () => {
     setSaved(null);
     setView(HOME_VIEW);

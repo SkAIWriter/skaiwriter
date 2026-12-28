@@ -146,11 +146,17 @@ export const PROOFREADS_AT_ONCE = 6;
 /** One chapter's proofread in a squash merge. */
 export const ProofreadOut = z.object({
   files: z.array(DraftWriteOut).describe('Exact-passage edits fixing what is plainly wrong in this chapter. Empty when nothing is.'),
-  beyondWording: z
-    .array(z.string())
-    .describe('Changes this merge made to the chapter (compare the committed text with the current one) that alter the story rather than the wording: a fact, a name, a number, an event, what a character knows. One plain sentence each, quoting the passage. Empty when every change is wording, or the chapter was not changed.'),
-  questions: z.array(QuestionOut).describe('Slips you could not tell from choices: the passage and the options you see. Empty when there are none.'),
-  notes: z.string(),
+  suggestions: z
+    .array(
+      z.object({
+        text: z.string().describe('What you noticed, in one or two plain sentences, quoting the passage'),
+        suggestion: z.string().describe('What you would do about it, as an instruction that could be carried out as it stands. Empty when you have no view.'),
+      }),
+    )
+    .describe(
+      'What you noticed but did not change, because it goes beyond a correction; the author approves each one for a full merge. Only: a slip you could not tell from a choice; a contradiction inside the chapter; or a change this merge made (compare the committed text with the current one) that alters a fact, a name, a number, an event or what a character knows, which sauce should follow. Never an idea for improving the writing or the story. Usually empty.',
+    ),
+  notes: z.string().describe('What you corrected, in one plain sentence for the author. Empty when nothing.'),
 });
 
 /** The author reviews every merge; a long list of questions is a chore, so the run decides what it can. */

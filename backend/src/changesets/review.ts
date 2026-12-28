@@ -1,10 +1,15 @@
-import { imagesIn, versionName, type ChangeSet, type FileChange, type Intent, type MergeAnswer, type MergeDecision, type MergeExclusion, type MergeReview, type Proposal, type RejectedChange } from '@skai/shared';
+import { imagesIn, versionName, type ChangeSet, type FileChange, type Intent, type MergeAnswer, type MergeDecision, type MergeExclusion, type MergeKind, type MergeReview, type Proposal, type RejectedChange } from '@skai/shared';
 import { passagesOf, rebuild, unitsOf } from './passages';
 import { DRAFT_PREFIX, makeIntent, type NewIntent } from './service';
 
 /** A file's name as the author knows it: chapter-03.md, characters/mara.md. */
 export function nameOf(change: Pick<FileChange, 'path'>): string {
   return change.path.slice(change.path.indexOf('/') + 1);
+}
+
+/** In a squash a rejection comes back as an intent only when the author said what they want instead. */
+export function redoFor(kind: MergeKind): (reason: string) => boolean {
+  return kind === 'squash' ? (reason) => reason.trim() !== '' : () => true;
 }
 
 /** The note every excluded change carries back into the intents (spec §10.4). */
@@ -24,9 +29,12 @@ export class ExclusionError extends Error {}
  * the sauce stays, and the intent asks the next merge to correct it. Pictures planned in rejected
  * text are not made.
  *
+ * `redo` says which rejections come back as intents, by the author's reason: every one, or in a
+ * squash only those that ask for something, since rejecting a correction just puts the old text back.
+ *
  * Changes `cs` in place and returns the intents added, which wait for the next merge.
  */
-export function excludeChanges(cs: ChangeSet & { proposal: Proposal }, excluded: MergeExclusion[], authorRef: string): Intent[] {
+export function excludeChanges(cs: ChangeSet & { proposal: Proposal }, excluded: MergeExclusion[], authorRef: string, redo: (reason: string) => boolean = () => true): Intent[] {
   const proposal = cs.proposal;
   const byPath = new Map(proposal.fileChanges.map((c) => [c.path, c]));
   const unknown = excluded.filter((r) => !byPath.has(r.path));
@@ -36,7 +44,7 @@ export function excludeChanges(cs: ChangeSet & { proposal: Proposal }, excluded:
   const at = new Date().toISOString();
   const all = excluded.map((r) => ({ change: byPath.get(r.path) as FileChange, reason: r.reason.trim(), passages: r.passages }));
   const parts = all.filter((r) => r.passages.length);
-  const partIntents = parts.map((r) => makeIntent(redoPassages(r, cs.intents, authorRef)));
+  const partIntents = parts.map((r) => ({ ...r, passages: r.passages.filter((p) => redo(p.reason)) })).filter((r) => r.passages.length).map((r) => makeIntent(redoPassages(r, cs.intents, authorRef)));
   for (const r of parts) {
     cs.rejected.push({ at, change: { ...r.change }, reason: r.passages.map((p) => p.reason.trim()).filter(Boolean).join('; '), authorRef, heldBack: false });
     r.change.after = rebuild(passagesOf(r.change), new Set(r.passages.map((p) => p.n)));
@@ -65,7 +73,7 @@ export function excludeChanges(cs: ChangeSet & { proposal: Proposal }, excluded:
   }
 
   const covered = new Set(proposal.intentIds ?? cs.intents.map((i) => i.id));
-  const added = [...partIntents, ...chosen.map((r) => makeIntent(redoIntent(r, cs.intents, covered, authorRef)))];
+  const added = [...partIntents, ...chosen.filter((r) => redo(r.reason)).map((r) => makeIntent(redoIntent(r, cs.intents, covered, authorRef)))];
   if (heldBack.length) {
     const kept = proposal.fileChanges.filter((c) => c.kind === 'draft').map(nameOf);
     added.push(
@@ -190,10 +198,12 @@ export function reviewText(proposal: Proposal, review: MergeReview, baseVersion:
 }
 
 /** What accepting now would do, in plain words. */
-export function reviewOutcome(proposal: Proposal, review: MergeReview, baseVersion: number): string[] {
+export function reviewOutcome(proposal: Proposal, review: MergeReview, baseVersion: number, kind: MergeKind): string[] {
   const n = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
   const units = proposal.fileChanges.flatMap(unitsOf);
-  const rejected = units.filter((id) => review.changes[id]?.accept === false).length;
+  const rejections = units.flatMap((id) => (review.changes[id]?.accept === false ? [review.changes[id]?.reason ?? ''] : []));
+  const rejected = rejections.length;
+  const redone = rejections.filter(redoFor(kind)).length;
   const unseen = units.filter((id) => !review.changes[id]).length;
   const asks = decided(proposal, review).length;
   const skipped = decisionsOf(proposal).filter((d) => !review.decisions[d.id]).length;
@@ -201,10 +211,12 @@ export function reviewOutcome(proposal: Proposal, review: MergeReview, baseVersi
   const held = proposal.fileChanges.some((c) => whole.has(c.path) && holdsSauceBack(c, proposal)) ? proposal.sauceFromDraft.filter((p) => !whole.has(p)).length : 0;
   return [
     `${units.length - rejected} of ${n(units.length, 'change')} ${units.length - rejected === 1 ? 'goes' : 'go'} into ${versionName(baseVersion + 1)}${unseen ? `, ${unseen === units.length ? 'none of them looked at yet' : `including ${unseen} you haven't looked at`}` : ''}.`,
-    ...(rejected ? [`${n(rejected, 'rejected change')} ${rejected === 1 ? 'goes' : 'go'} back into your intents, with your reasons.`] : []),
+    ...(rejected > redone ? [`${n(rejected - redone, 'rejected change')} ${rejected - redone === 1 ? 'keeps' : 'keep'} the text of ${versionName(baseVersion)}.`] : []),
+    ...(redone ? [`${n(redone, 'rejected change')} ${redone === 1 ? 'goes' : 'go'} back into your intents, with your reasons.`] : []),
     ...(held ? [`${n(held, 'sauce file')} written from a chapter you rejected ${held === 1 ? 'is' : 'are'} held back too; an intent brings sauce up to date in the next merge.`] : []),
-    ...(asks ? [`${n(asks, 'decision becomes an intent', 'decisions become intents')} for the next merge.`] : []),
-    ...(skipped ? [`${n(skipped, 'open decision')} you skipped ${skipped === 1 ? 'is' : 'are'} left as ${skipped === 1 ? 'it is' : 'they are'}.`] : []),
+    ...(asks ? [kind === 'squash' ? `${n(asks, 'suggestion waits', 'suggestions wait')} as ${asks === 1 ? 'an intent' : 'intents'} for a full merge.` : `${n(asks, 'decision becomes an intent', 'decisions become intents')} for the next merge.`] : []),
+    ...(skipped && kind === 'squash' ? [`${n(skipped, 'suggestion')} you didn't answer ${skipped === 1 ? 'is' : 'are'} dropped.`] : []),
+    ...(skipped && kind !== 'squash' ? [`${n(skipped, 'open decision')} you skipped ${skipped === 1 ? 'is' : 'are'} left as ${skipped === 1 ? 'it is' : 'they are'}.`] : []),
   ];
 }
 

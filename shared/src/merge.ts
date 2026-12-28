@@ -72,13 +72,19 @@ export type StopLevel = (typeof STOP_LEVELS)[number];
 
 /** Everything a merge needs to run, chosen in Configuring (spec §10.4). A merge is always automatic; one round is a single pass. */
 /**
- * full: every stage, from sauce to fact-check. squash: the author's direct edits and chat
- * instructions as targeted edits, then a proofread; no sauce update, candidates or checkers.
+ * full: every stage, from sauce to fact-check, round after round. The only kind with rounds, and
+ * the only one where the Producer recommends anything. squash: one pass that makes the author's
+ * direct edits and wording requests and proofreads; it changes nothing else, and what the
+ * Proofreader noticed beyond a correction is a suggestion the author approves for a full merge.
  * as-is: the author's direct edits saved as the next version exactly as they are. No agent runs,
  * so it costs nothing, and only the intents in the record's `asIsIntentIds` can go in.
  */
 export const MERGE_KINDS = ['full', 'squash', 'as-is'] as const;
 export type MergeKind = (typeof MERGE_KINDS)[number];
+/** Only a full merge goes round after round; the rounds, when to stop and what to do at the end are its settings alone. */
+export function hasRounds(kind: MergeKind): boolean {
+  return kind === 'full';
+}
 /** What a squash proofreads: every chapter, or only the chapters the merge changes. */
 export const PROOFREAD_SCOPES = ['whole', 'touched'] as const;
 export type ProofreadScope = (typeof PROOFREAD_SCOPES)[number];
