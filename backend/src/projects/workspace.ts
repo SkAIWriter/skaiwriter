@@ -93,6 +93,7 @@ export class Workspace {
       fields: Object.fromEntries(Object.entries(fields).filter(([, v]) => v.trim())),
       extraRequiredFields: {},
       budget: { alertUsd: DEFAULT_ALERT_USD, capUsd: DEFAULT_CAP_USD },
+      notPublished: [],
     };
     await store.writeMeta(meta);
     if (Object.keys(meta.fields).length) {

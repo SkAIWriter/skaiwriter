@@ -49,6 +49,8 @@ export const ProjectMetaSchema = z.object({
       capUsd: z.number().nonnegative(),
     })
     .default({ alertUsd: DEFAULT_ALERT_USD, capUsd: DEFAULT_CAP_USD }),
+  /** Draft files the author excluded from publication, by name within the draft folder, so the choice outlives a version. */
+  notPublished: z.array(z.string()).default([]),
   /** The project this one was cloned from, if any. */
   clonedFrom: z.string().optional(),
 });

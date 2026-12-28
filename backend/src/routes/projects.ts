@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { MERGE_ACTIONS, MergeActionRequestSchema, MergeReviewPatchSchema, MergeParametersSchema, missingRequiredFields, ProjectFieldsSchema, type MergeChangeText, type MergeEstimate, type MergeRecord, type ProjectOverview, type ProjectState } from '@skai/shared';
 import type { Workspace } from '../projects/workspace';
 import { readCanvasFile, saveCanvasFile, uploadText } from '../projects/canvas';
+import { setInPublication } from '../projects/publication';
 import { readChat, sendChat } from '../producer/chat';
 import { estimateAction, performMergeAction, saveReview } from '../changesets/mergeControl';
 import { currentMergeRecord, mergeChangeText } from '../changesets/mergeRecord';
@@ -22,6 +23,7 @@ const FieldsBody = z.object({
   fields: ProjectFieldsSchema,
   budget: z.object({ alertUsd: z.number().nonnegative(), capUsd: z.number().nonnegative() }).optional(),
 });
+const PublicationBody = z.object({ path: z.string().min(1), included: z.boolean() });
 const DropBody = z.object({ dropped: z.boolean() });
 const EstimateBody = z.object({ action: z.enum(MERGE_ACTIONS), intentIds: z.array(z.string()).optional(), parameters: MergeParametersSchema.optional() });
 
@@ -61,6 +63,12 @@ export function registerProjectRoutes(app: FastifyInstance, workspace: Workspace
   app.put<P>('/api/projects/:pid/file', async (req) => {
     const body = SaveBody.parse(req.body);
     return saveCanvasFile(await store(req.params.pid), body.path, body.content);
+  });
+
+  app.put<P>('/api/projects/:pid/publication', async (req) => {
+    const body = PublicationBody.parse(req.body);
+    await setInPublication(await store(req.params.pid), body.path, body.included);
+    return { ok: true };
   });
 
   app.post<P>('/api/projects/:pid/upload', async (req) => {

@@ -4,7 +4,8 @@ import { missingRequiredFields, type CostEstimate, type PdfBuild, type PdfBuilds
 import { BudgetExceededError, runAgent } from '../agents/runner';
 import { loadAgent } from '../agents/definitions';
 import { createLogger } from '../logger';
-import { readDraft, sortPaths } from '../projects/content';
+import { sortPaths } from '../projects/content';
+import { excludedFiles, NOTHING_PUBLISHED, readPublished } from '../projects/publication';
 import { PDF_BUILDS_DIR, RUNS_DIR, VERSION_PDF_BUILDS, versionDir } from '../projects/folders';
 import { currentJob, startJob } from '../projects/jobs';
 import { versionPictures } from '../projects/pictures';
@@ -98,7 +99,7 @@ async function readBuild(store: ProjectStore, version: number, slug: string): Pr
   // Rounds from before forAuthor, fitted and arranged were recorded.
   const build = {
     ...parsed,
-    rounds: parsed.rounds.map((r) => ({ ...r, forAuthor: r.forAuthor ?? [], fitted: r.fitted ?? [], arranged: r.arranged ?? [], understood: r.understood ?? '', leftOut: r.leftOut ?? [], sheets: r.sheets ?? 0, howToPrint: r.howToPrint ?? '' })),
+    rounds: parsed.rounds.map((r) => ({ ...r, forAuthor: r.forAuthor ?? [], fitted: r.fitted ?? [], arranged: r.arranged ?? [], understood: r.understood ?? '', leftOut: r.leftOut ?? [], excluded: r.excluded ?? [], sheets: r.sheets ?? 0, howToPrint: r.howToPrint ?? '' })),
   };
   // A build the server forgot (it restarted mid-build) is not running any more.
   if (build.status === 'running' && !running.has(key(store, version, slug))) return { ...build, status: 'failed', error: 'The build stopped when SkAIWriter restarted. Run it again.' };
@@ -112,6 +113,7 @@ async function writeBuild(store: ProjectStore, build: PdfBuild): Promise<void> {
 /** Why nothing can be built yet, or null. */
 async function blockedReason(store: ProjectStore): Promise<string | null> {
   if ((await store.latestVersion()) === 0) return 'Accept a first version to build a PDF';
+  if (!Object.keys((await readPublished(store)).files).length) return NOTHING_PUBLISHED;
   const missing = missingRequiredFields(await store.readMeta());
   return missing.length ? `A build needs these fields first: ${missing.map((f) => f.label.toLowerCase()).join(', ')}` : null;
 }
@@ -135,24 +137,30 @@ async function estimateRun(store: ProjectStore): Promise<CostEstimate> {
   };
 }
 
+/** Whether a round was printed with the files published now: a PDF made before the author excluded one still holds it. */
+function upToDate(round: PdfRound, excluded: string[]): boolean {
+  return round.excluded.join('\0') === excluded.join('\0');
+}
+
 /** The page counts of the latest version's PDF builds, to size a cover's spine (spec §10.5). */
 export async function latestBuildPages(store: ProjectStore): Promise<{ label: string; pages: number }[]> {
   const version = await store.latestVersion();
   if (!version) return [];
   const prefix = `v${String(version).padStart(4, '0')}-`;
   const out: { label: string; pages: number }[] = [];
+  const excluded = await excludedFiles(store, await store.readMeta(), version);
   for (const file of await store.listFiles(PDF_BUILDS_DIR).catch(() => [])) {
     const name = file.split('/').pop() ?? '';
     if (!name.startsWith(prefix) || !name.endsWith('.json')) continue;
     const build = await readBuild(store, version, name.slice(prefix.length, -'.json'.length));
     const last = build?.rounds.at(-1);
-    if (build && last) out.push({ label: `${build.profileName} PDF of v${String(version).padStart(4, '0')}`, pages: last.pages });
+    if (build && last && upToDate(last, excluded)) out.push({ label: `${build.profileName} PDF of v${String(version).padStart(4, '0')}`, pages: last.pages });
   }
   return out;
 }
 
 /** The latest version's builds, by profile slug. No model is asked (the project's home page shows them with no key). */
-export async function latestBuilds(store: ProjectStore): Promise<{ version: number; profiles: PdfProfile[]; builds: Record<string, PdfBuild> }> {
+export async function latestBuilds(store: ProjectStore): Promise<Pick<PdfBuildsState, 'version' | 'profiles' | 'builds' | 'outdated'>> {
   const version = await store.latestVersion();
   const profiles = await listProfiles(store);
   const builds: Record<string, PdfBuild> = {};
@@ -160,14 +168,19 @@ export async function latestBuilds(store: ProjectStore): Promise<{ version: numb
     const b = version ? await readBuild(store, version, p.slug) : null;
     if (b) builds[p.slug] = b;
   }
-  return { version, profiles, builds };
+  const excluded = await excludedFiles(store, await store.readMeta(), version);
+  const outdated = Object.entries(builds).flatMap(([slug, b]) => {
+    const last = b.rounds.at(-1);
+    return last && !upToDate(last, excluded) ? [slug] : [];
+  });
+  return { version, profiles, builds, outdated };
 }
 
 /** Profiles, the latest version's builds, and what a run costs. */
 export async function pdfBuilds(store: ProjectStore): Promise<PdfBuildsState> {
-  const { version, profiles, builds } = await latestBuilds(store);
+  const { version, profiles, builds, outdated } = await latestBuilds(store);
   const estimate = await estimateRun(store);
-  return { version, profiles, builds, estimates: Object.fromEntries(profiles.map((p) => [p.slug, estimate])), blocked: await blockedReason(store) };
+  return { version, profiles, builds, outdated, estimates: Object.fromEntries(profiles.map((p) => [p.slug, estimate])), blocked: await blockedReason(store) };
 }
 
 /** The PDF of a build round (the latest when no round is given), for viewing or download. */
@@ -179,8 +192,8 @@ export async function buildFile(store: ProjectStore, version: number, slug: stri
   return { data: await store.readBytes(r.file), name: `${title} - ${build.profileName.replace(/[^\w .-]+/g, '')} - v${version}.pdf` };
 }
 
-async function loadBook(store: ProjectStore, version: number): Promise<BookInput> {
-  const draft = await readDraft(store, version);
+async function loadBook(store: ProjectStore, version: number): Promise<BookInput & { excluded: string[] }> {
+  const draft = await readPublished(store, version);
   const meta = await store.readMeta();
   return {
     title: meta.fields.workingTitle?.trim() || 'Untitled',
@@ -188,6 +201,7 @@ async function loadBook(store: ProjectStore, version: number): Promise<BookInput
     version,
     chapters: sortPaths(Object.keys(draft.files)).map((file) => ({ file, markdown: draft.files[file] ?? '' })),
     pictures: await versionPictures(store, version, draft.files),
+    excluded: draft.excluded,
   };
 }
 
@@ -427,6 +441,7 @@ async function runRounds(store: ProjectStore, profile: PdfProfile, build: PdfBui
       notes: review.output.notes,
       understood: layout.understood,
       leftOut,
+      excluded: book.excluded,
       sheets: imposed?.sheets ?? 0,
       howToPrint: arrangement && imposed ? howToPrint(arrangement, imposed) : '',
     };

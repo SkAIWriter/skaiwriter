@@ -80,7 +80,7 @@ export function PdfBuildsDialog({ pid, onClose, onAskProducer }: { pid: string; 
           </p>
           {s.blocked && <p className="text-sm text-warn">{s.blocked}</p>}
           {s.profiles.map((p) => (
-            <ProfileCard key={p.slug} pid={pid} profile={p} build={s.builds[p.slug]} estimate={s.estimates[p.slug]} blocked={s.blocked} onEdit={() => setEditing(p)} onChanged={refresh} onAskProducer={onAskProducer} />
+            <ProfileCard key={p.slug} pid={pid} profile={p} build={s.builds[p.slug]} outdated={s.outdated.includes(p.slug)} estimate={s.estimates[p.slug]} blocked={s.blocked} onEdit={() => setEditing(p)} onChanged={refresh} onAskProducer={onAskProducer} />
           ))}
           <Button onClick={() => setEditing('new')}>
             <Plus size={14} /> New profile
@@ -91,7 +91,7 @@ export function PdfBuildsDialog({ pid, onClose, onAskProducer }: { pid: string; 
   );
 }
 
-function ProfileCard({ pid, profile, build, estimate, blocked, onEdit, onChanged, onAskProducer }: { pid: string; profile: PdfProfile; build: PdfBuild | undefined; estimate: CostEstimate | undefined; blocked: string | null; onEdit: () => void; onChanged: () => Promise<void>; onAskProducer: (text: string) => void }) {
+function ProfileCard({ pid, profile, build, outdated, estimate, blocked, onEdit, onChanged, onAskProducer }: { pid: string; profile: PdfProfile; build: PdfBuild | undefined; outdated: boolean; estimate: CostEstimate | undefined; blocked: string | null; onEdit: () => void; onChanged: () => Promise<void>; onAskProducer: (text: string) => void }) {
   const [note, setNote] = useState('');
   const [remember, setRemember] = useState(true);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -147,12 +147,13 @@ function ProfileCard({ pid, profile, build, estimate, blocked, onEdit, onChanged
         {last && build && (
           <div className="rounded-md bg-sunken p-3">
             <h4 className="flex flex-wrap items-center gap-2 text-sm font-semibold">
-              PDF is complete
+              {outdated ? 'PDF is out of date' : 'PDF is complete'}
               {last.matches && !last.forAuthor.length && <Badge tone="ok">Matches the profile</Badge>}
             </h4>
             <p className="mt-0.5 text-xs text-muted">
               {last.pages} pages{last.sheets ? ` on ${last.sheets} sheet${last.sheets === 1 ? '' : 's'}, two pages a side` : ''} · {build.rounds.length} round{build.rounds.length === 1 ? '' : 's'} of layout and review
             </p>
+            {outdated && <p className="mt-2 text-xs text-warn">The files included in publication have changed since this PDF was made. Update it below before you publish.</p>}
             {last.understood && (
               <p className="mt-2 text-xs">
                 <span className="font-medium">What the designer understood:</span> <span className="text-muted">{last.understood}</span>

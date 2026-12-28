@@ -7,16 +7,17 @@ import { ALL_SAMPLES, CONFIGURING, NOT_MERGING } from './mergeSamples';
 
 vi.mock('../api/client', () => ({
   api: {
+    publishZipUrl: () => '/zip',
     overview: () =>
-      Promise.resolve({ version: 1, chapters: 3, words: 1200, pictures: 0, lastWorkedAt: null, outputs: { pdfs: [], covers: 0, currentCover: null, ebookProblem: null, audio: false } }),
+      Promise.resolve({ version: 1, chapters: 3, words: 1200, pictures: 0, lastWorkedAt: null, outputs: { pdfs: [], pdfsOutdated: false, covers: 0, currentCover: null, ebookProblem: null, audio: false } }),
   },
 }));
 
 const openMerge = vi.fn();
 const openChat = vi.fn();
-function show(merge: MergeRecord, latestVersion: number, chatOpen = false) {
+function show(merge: MergeRecord, latestVersion: number, chatOpen = false, excludedFiles: string[] = []) {
   // Only what the home page reads.
-  const project = { id: 'Pond Book', meta: { fields: {} }, latestVersion, cost: { totalUsd: 12, capUsd: 50 }, merge } as unknown as ProjectState;
+  const project = { id: 'Pond Book', meta: { fields: {} }, latestVersion, cost: { totalUsd: 12, capUsd: 50 }, excludedFiles, merge } as unknown as ProjectState;
   render(
     <QueryClientProvider client={new QueryClient()}>
       <ProjectHome pid="p" project={project} chatOpen={chatOpen} onOpenChat={openChat} onOpenMerge={openMerge} onOpenFile={vi.fn()} onAskProducer={vi.fn()} />
@@ -53,6 +54,29 @@ describe('the project home page', () => {
     await screen.findByText('Ready to publish');
     expect(mergeButtons()).toHaveLength(0);
     expect(screen.queryByText(/to get started/)).toBeNull();
+  });
+
+  it('names the excluded files before publishing, and goes on only when told to', async () => {
+    const download = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    show(NOT_MERGING, 1, false, ['notes.md', 'scratchpad.md']);
+    const zip = await screen.findByRole('button', { name: /Download everything/ });
+    fireEvent.click(zip);
+    expect(screen.getByText('The following files are excluded from publication:')).toBeTruthy();
+    expect(screen.getByText('scratchpad.md')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(download).not.toHaveBeenCalled();
+    fireEvent.click(zip);
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(download).toHaveBeenCalledOnce();
+    cleanup();
+
+    // With every file included there is nothing to warn about.
+    show(NOT_MERGING, 1);
+    fireEvent.click(await screen.findByRole('button', { name: /Download everything/ }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(download).toHaveBeenCalledTimes(2);
+    download.mockRestore();
   });
 
   it('offers a first merge without publishing when there is no version', () => {

@@ -6,7 +6,7 @@ import { api } from '../api/client';
 import { ago } from '../lib/time';
 import { STATE_WORDS } from './merge/mergeWords';
 import { Button, ErrorNote, usd } from './ui';
-import { downloadPublished, useOutputs } from './ProjectActions';
+import { useOutputs } from './ProjectActions';
 
 /**
  * The project's home page (spec §10): the work's numbers, then only what can be done now: merge,
@@ -79,13 +79,13 @@ export function ProjectHome({
               <h2 className="font-semibold">Ready to publish</h2>
               <p className="mt-1 text-xs text-muted">For {versionName(project.latestVersion)}. These are also in the Publish menu at the top.</p>
             </div>
-            <Button size="sm" onClick={() => downloadPublished(pid)} title="The draft and everything made from this version, in one file. Free.">
+            <Button size="sm" onClick={() => outputs.open('zip')} title="The draft and everything made from this version, in one file. Free.">
               <FileArchive size={14} /> Download everything (zip)
             </Button>
           </div>
           <ul className="mt-4 divide-y divide-line text-sm">
             <Output label="Print-ready PDF" done={o.outputs.pdfs.length > 0} onOpen={() => outputs.open('pdf')}>
-              {o.outputs.pdfs.length ? o.outputs.pdfs.map((p) => `${p.name}, ${p.pages} pages`).join('; ') : 'Not built yet'}
+              {o.outputs.pdfs.length ? o.outputs.pdfs.map((p) => `${p.name}, ${p.pages} pages`).join('; ') : o.outputs.pdfsOutdated ? 'Out of date: the files included in publication changed. Update it.' : 'Not built yet'}
             </Output>
             <Output label="Cover" done={o.outputs.covers > 0} onOpen={() => outputs.open('cover')}>
               {o.outputs.covers ? `${o.outputs.covers} version${o.outputs.covers === 1 ? '' : 's'}${o.outputs.currentCover ? `, c${String(o.outputs.currentCover).padStart(4, '0')} in use` : ''}` : 'Not made yet'}

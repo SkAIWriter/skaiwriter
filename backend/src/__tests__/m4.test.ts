@@ -79,7 +79,7 @@ describe('the whole book aloud', () => {
       'draft/chapter-01.md': Array.from({ length: 12 }, (_, i) => para('One', i)).join('\n\n'),
     });
     const waitFor = async () => {
-      for (let i = 0; i < 200 && bookAudioJob(store)?.status === 'running'; i++) await new Promise((r) => setTimeout(r, 5));
+      for (let i = 0; i < 200 && (await bookAudioJob(store))?.status === 'running'; i++) await new Promise((r) => setTimeout(r, 5));
       return bookAudioJob(store);
     };
 

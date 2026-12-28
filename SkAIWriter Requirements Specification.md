@@ -551,6 +551,17 @@ The author can review one file by ear, talking back as they listen. This is for 
 - **Get the latest.** When GitHub has a newer version (saved from another computer), the project list labels the project; opening the project asks GitHub at once and offers to get it; and the chat, where the author adds to the project, reminds them to get it first. Saving is refused until they do. When this computer has no work of its own since, the project becomes GitHub's version. A public project is checked without a sign-in.
 - **Not yet: combining.** When both computers changed the project, the only choice for now is to take GitHub's version, with this computer's work kept in a snapshot first (PLAN, "Get latest from GitHub", has the rules for combining).
 
+### 10.8 What is included in publication
+
+*Must (2026-12-28, Appendix A.18).* A draft can hold files that aren't the book, such as a scratchpad.
+
+- **Each file of the latest draft has a checkbox, "Included in Publication", beside its version number.** It is ticked until the author unticks it. An unticked file shows the heading "NOT INCLUDED IN PUBLICATION".
+- **The choice belongs to the file's name and carries over to later versions.** It is not a change to the draft, so it needs no merge.
+- **Excluded files are left out of everything made for readers**: PDFs, the ebook, the whole-book audio, derivatives and the draft in the zip. The agents still read them in chat and merges.
+- **Every Publish option first lists them** ("The following files are excluded from publication:"), and the author continues or cancels.
+- **A PDF or audiobook made before the choice changed is out of date.** It isn't put in the zip or shown as ready until it is made again.
+- The authorship report still covers every file: it is the record of the whole version, written once when it is saved.
+
 ## 11. Tracing and cost
 
 Every API call a project makes is recorded in its trace folder in OpenTelemetry (OTEL) format, alongside a running estimate of the AI cost incurred on the project.
@@ -929,3 +940,10 @@ This appendix reproduces everything the author wrote during the design conversat
 *And on 2026-12-26, about a merge that is complete:*
 
 > at the end of a merge when its finally complete give me a modal "success" with an OK box... and take me back to the home page
+
+
+### A.18 What is included in publication
+
+*Context: 2026-12-28. The author learned that a scratchpad file in the draft folder would be printed as the last chapter.*
+
+> when I open a draft I want to see a checkbox "Included in Publication" that defaults to true at the top by the version number.  if this box is un-ticked a heading "NOT INCLUDED IN PUBLICATION" appears as a warning.  Also when I use any of the publish optons if there are any files with it unchecked, I get a warning "The following files are excluded from publication:"

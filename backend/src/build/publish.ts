@@ -1,6 +1,7 @@
 import { versionName } from '@skai/shared';
 import { authorshipReport } from '../changesets/provenance';
-import { readDraft, sortPaths } from '../projects/content';
+import { sortPaths } from '../projects/content';
+import { NOTHING_PUBLISHED, readPublished } from '../projects/publication';
 import { VERSION_AUTHORSHIP, versionDir } from '../projects/folders';
 import { versionPictures } from '../projects/pictures';
 import type { ProjectStore } from '../projects/projectStore';
@@ -19,12 +20,14 @@ const utf8 = (text: string) => new TextEncoder().encode(text);
  * Everything made for the latest version, in one zip: the draft (with its pictures, where its
  * links point), each print-ready PDF, the current cover, the ebook, the whole-book audio and
  * the authorship report. Only what already exists goes in, except the ebook and the
- * authorship report, which are made here; neither asks a model, so the zip is free.
+ * authorship report, which are made here; neither asks a model, so the zip is free. Files the
+ * author excluded stay out, and so do a PDF or an audiobook made before they were.
  */
 export async function publishZip(store: ProjectStore): Promise<{ data: Uint8Array; name: string }> {
-  const draft = await readDraft(store);
+  const draft = await readPublished(store);
   const v = draft.version;
   if (!v) throw new PublishError('There is no accepted version to download yet.');
+  if (!Object.keys(draft.files).length) throw new PublishError(NOTHING_PUBLISHED);
   const title = ((await store.readMeta()).fields.workingTitle ?? '').replace(/[^\w .-]+/g, '').trim() || 'Book';
   const folder = `${title} - ${versionName(v)}`;
   const entries: ZipEntry[] = [];
@@ -35,7 +38,7 @@ export async function publishZip(store: ProjectStore): Promise<{ data: Uint8Arra
 
   const builds = await latestBuilds(store);
   for (const [slug, b] of Object.entries(builds.builds)) {
-    if (b.status !== 'ready' || !b.rounds.length) continue;
+    if (b.status !== 'ready' || !b.rounds.length || builds.outdated.includes(slug)) continue;
     const pdf = await buildFile(store, v, slug);
     add(pdf.name, pdf.data);
   }

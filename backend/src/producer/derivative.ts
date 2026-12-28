@@ -3,7 +3,8 @@ import type { CostEstimate } from '@skai/shared';
 import { runAgent } from '../agents/runner';
 import { loadAgent } from '../agents/definitions';
 import type { ProjectStore } from '../projects/projectStore';
-import { readDraft, readSauce, renderFiles } from '../projects/content';
+import { readSauce, renderFiles } from '../projects/content';
+import { NOTHING_PUBLISHED, readPublished } from '../projects/publication';
 import { ChangeSetError } from '../changesets/service';
 import { resolveModel } from '../providers/llm/registry';
 import { costSummary, newTraceId } from '../trace/tracer';
@@ -18,8 +19,9 @@ const DerivativeOut = z.object({
 });
 
 async function inputs(store: ProjectStore) {
-  const draft = await readDraft(store);
+  const draft = await readPublished(store);
   if (draft.version === 0) throw new ChangeSetError('There is no committed draft to derive from yet');
+  if (!Object.keys(draft.files).length) throw new ChangeSetError(NOTHING_PUBLISHED);
   return { draft, sauce: await readSauce(store) };
 }
 

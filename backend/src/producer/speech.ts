@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import { versionName, withoutImages, type BackgroundJob, type SpeechEstimate, type SpeechVoices } from '@skai/shared';
 import { latestJob, runningJob, startJob } from '../projects/jobs';
 import { createLogger } from '../logger';
-import { readDraft, sortPaths } from '../projects/content';
+import { sortPaths } from '../projects/content';
+import { excludedFiles, NOTHING_PUBLISHED, readPublished } from '../projects/publication';
 import type { ProjectStore } from '../projects/projectStore';
 import { AUDIO_DIR } from '../projects/folders';
 import { ttsProvider, type PronunciationHint, type TtsProvider } from '../providers/tts';
@@ -198,26 +199,44 @@ export async function speak(store: ProjectStore, raw: SpeechText, opts: SpeakOpt
 
 export class SpeechError extends Error {}
 
-/** The latest committed draft, one section per chapter in order, and a name for its audio. */
-export async function bookText(store: ProjectStore): Promise<{ chapters: string[]; name: string; version: number }> {
-  const draft = await readDraft(store);
-  if (!draft.version) throw new SpeechError('There is no committed draft to read yet.');
-  const chapters = sortPaths(Object.keys(draft.files)).map((p) => draft.files[p] ?? '');
-  const title = (await store.readMeta()).fields.workingTitle ?? 'book';
-  return { chapters, name: `${title}-${versionName(draft.version)}`, version: draft.version };
+/** Names a whole-book reading after what it reads: the version, and which files the author excluded from it. */
+function bookTag(version: number, excluded: string[]): string {
+  return excluded.length ? `${versionName(version)}-without-${createHash('sha256').update(excluded.join('\0')).digest('hex').slice(0, 8)}` : versionName(version);
 }
 
-/** The saved whole-book reading of a version, or null. Its name carries the version (`bookText`). */
+/** The published part of the latest committed draft, one section per chapter in order, and a name for its audio. */
+export async function bookText(store: ProjectStore): Promise<{ chapters: string[]; name: string; version: number }> {
+  const draft = await readPublished(store);
+  if (!draft.version) throw new SpeechError('There is no committed draft to read yet.');
+  const chapters = sortPaths(Object.keys(draft.files)).map((p) => draft.files[p] ?? '');
+  if (!chapters.length) throw new SpeechError(NOTHING_PUBLISHED);
+  // Short, so the tag is never cut off the file's name (slug).
+  const title = ((await store.readMeta()).fields.workingTitle ?? 'book').slice(0, 30);
+  return { chapters, name: `${title}-${bookTag(draft.version, draft.excluded)}`, version: draft.version };
+}
+
+/** The saved whole-book reading of a version as published now, or null. Its name says what it reads (`bookTag`). */
 export async function bookAudioFile(store: ProjectStore, version: number): Promise<string | null> {
   if (!(await store.exists(AUDIO_DIR))) return null;
-  const tag = `-${versionName(version)}-`;
-  const found = (await store.listFiles(AUDIO_DIR)).filter((f) => !f.startsWith(`${PARTS_DIR}/`) && (f.split('/').pop() ?? '').includes(tag));
+  const excluded = await excludedFiles(store, await store.readMeta(), version);
+  const tag = `-${bookTag(version, excluded)}-`;
+  const whole = `-${versionName(version)}-without-`;
+  const found = (await store.listFiles(AUDIO_DIR)).filter((f) => {
+    const name = f.split('/').pop() ?? '';
+    return !f.startsWith(`${PARTS_DIR}/`) && name.includes(tag) && (excluded.length > 0 || !name.includes(whole));
+  });
   return found.sort().at(-1) ?? null;
 }
 
-/** The latest whole-book reading for this project, running or finished. */
-export function bookAudioJob(store: ProjectStore): BackgroundJob | null {
-  return latestJob(store.projectId, 'book-audio');
+/** What each project's last reading was named (`bookText`). Like the jobs, kept in memory. */
+const lastRead = new Map<string, string>();
+
+/** The latest whole-book reading for this project, running or finished; a finished one only while it is still the book as published. */
+export async function bookAudioJob(store: ProjectStore): Promise<BackgroundJob | null> {
+  const job = latestJob(store.projectId, 'book-audio');
+  if (job?.status !== 'done') return job;
+  const now = await bookText(store).catch(() => null);
+  return now?.name === lastRead.get(store.projectId) ? job : null;
 }
 
 /** A whole book takes minutes to read, longer than a request should wait, so it runs as a background job. */
@@ -226,6 +245,7 @@ export async function startBookAudio(store: ProjectStore, voice?: string): Promi
   const { chapters, name, version } = await bookText(store);
   const provider = requireTts();
   const chosen = voice ?? provider.voice;
+  lastRead.set(store.projectId, name);
   return startJob(
     store.projectId,
     { kind: 'book-audio', label: 'The whole book, read aloud', detail: `v${String(version).padStart(4, '0')} in ${chosen}`, step: 'Reading chapters aloud' },

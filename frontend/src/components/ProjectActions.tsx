@@ -21,15 +21,17 @@ function describeSnapshot(name: string): { when: string; label: string } {
 type OutputDialog = 'derive' | 'book-audio' | 'pdf' | 'cover' | 'ebook' | null;
 
 /** Everything made from the latest version: PDFs, the whole book read aloud, the authorship report, derivatives. */
-export type OutputKind = Exclude<OutputDialog, null> | 'authorship';
+export type OutputKind = Exclude<OutputDialog, null> | 'authorship' | 'zip';
 
 /**
  * The Publish windows, for the Publish menu and the project's home page: `open` opens one (the
- * authorship report is made at once and opened as a file); `windows` must be rendered.
+ * authorship report is made at once and opened as a file, and the zip downloads), after naming any
+ * files the author excluded from publication; `windows` must be rendered.
  */
 export function useOutputs({ pid, project, onOpenFile, onAskProducer }: { pid: string; project: ProjectState; onOpenFile: (path: string) => void; onAskProducer: (text: string) => void }) {
   const qc = useQueryClient();
   const [open, setOpen] = useState<OutputDialog>(null);
+  const [warned, setWarned] = useState<OutputKind | null>(null);
   const [report, setReport] = useState<AuthorshipReport | null>(null);
   const authorship = useMutation({
     mutationFn: () => api.authorship(pid),
@@ -41,8 +43,24 @@ export function useOutputs({ pid, project, onOpenFile, onAskProducer }: { pid: s
     },
   });
   const v = project.latestVersion;
+  const start = (kind: OutputKind) => {
+    if (kind === 'authorship') authorship.mutate();
+    else if (kind === 'zip') downloadPublished(pid);
+    else setOpen(kind);
+  };
   const windows = (
     <>
+      {warned && (
+        <ExcludedNotice
+          files={project.excludedFiles}
+          kind={warned}
+          onClose={() => setWarned(null)}
+          onContinue={() => {
+            setWarned(null);
+            start(warned);
+          }}
+        />
+      )}
       {authorship.error && (
         <div className="fixed bottom-4 left-1/2 z-50 -translate-x-1/2">
           <ErrorNote error={authorship.error} />
@@ -76,14 +94,44 @@ export function useOutputs({ pid, project, onOpenFile, onAskProducer }: { pid: s
     </>
   );
   return {
-    open: (kind: OutputKind) => (kind === 'authorship' ? authorship.mutate() : setOpen(kind)),
+    open: (kind: OutputKind) => (project.excludedFiles.length ? setWarned(kind) : start(kind)),
     making: authorship.isPending,
     windows,
   };
 }
 
+/** Before anything is published: the files the author excluded, so none is missed by accident (spec §10.8). */
+function ExcludedNotice({ files, kind, onContinue, onClose }: { files: string[]; kind: OutputKind; onContinue: () => void; onClose: () => void }) {
+  return (
+    <Dialog
+      title="Some files are excluded"
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" onClick={onContinue}>
+            Continue
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-3 text-sm">
+        <p className="font-medium">The following files are excluded from publication:</p>
+        <ul className="list-disc pl-5">
+          {files.map((f) => (
+            <li key={f}>{f}</li>
+          ))}
+        </ul>
+        {kind === 'authorship' && <p className="text-muted">The authorship report still counts them: it covers everything in the version, and is written once, when the version is saved.</p>}
+        {kind === 'zip' && <p className="text-muted">A PDF or audiobook you made before you last changed what is included is left out of the zip until you make it again. The authorship report still counts every file.</p>}
+        <p className="text-muted">To include a file, open it and tick “Included in Publication”.</p>
+      </div>
+    </Dialog>
+  );
+}
+
 /** Download the zip of everything made from the latest version (free: it asks no model). */
-export function downloadPublished(pid: string): void {
+function downloadPublished(pid: string): void {
   const a = document.createElement('a');
   a.href = api.publishZipUrl(pid);
   a.download = '';
@@ -107,7 +155,7 @@ export function PublishMenu(props: { pid: string; project: ProjectState; onOpenF
           { label: 'Authorship report', description: 'What you provided, which models and sources were used. Free.', icon: <FileCheck size={15} />, disabledReason: noVersion, onSelect: () => outputs.open('authorship') },
           { label: 'Derive…', description: 'A blurb, synopsis or pitch from this version, saved once', icon: <Sparkles size={15} />, disabledReason: noVersion, onSelect: () => outputs.open('derive') },
           'divider',
-          { label: 'Download everything (zip)', description: 'The draft and everything made from this version, in one file. Free.', icon: <FileArchive size={15} />, disabledReason: noVersion, onSelect: () => downloadPublished(props.pid) },
+          { label: 'Download everything (zip)', description: 'The draft and everything made from this version, in one file. Free.', icon: <FileArchive size={15} />, disabledReason: noVersion, onSelect: () => outputs.open('zip') },
         ]}
       />
       {outputs.making && <Loader2 size={14} className="animate-spin text-accent" aria-label="Working" />}

@@ -4,6 +4,7 @@ import { addIntents, readPending } from '../changesets/service';
 import { differsOnlyInImages, wordCount, type CanvasFile } from '@skai/shared';
 import { canvasEditMode, FolderRuleError, type ProjectStore } from './projectStore';
 import { SAUCE_DIR } from './folders';
+import { inPublication } from './publication';
 
 
 export async function readCanvasFile(store: ProjectStore, path: string): Promise<CanvasFile> {
@@ -12,7 +13,7 @@ export async function readCanvasFile(store: ProjectStore, path: string): Promise
   const cs = await readPending(store);
   const intent = cs?.intents.find((i) => i.source === 'canvas' && i.path === p && !i.dropped);
   const pendingEdit = intent ? await store.readOptional(intent.authorRef) : null;
-  return { path: p, content, editMode: canvasEditMode(p), pendingEdit };
+  return { path: p, content, editMode: canvasEditMode(p), pendingEdit, inPublication: await inPublication(store, p) };
 }
 
 /** Runs of words the author typed, at least this long, count as their own wording. */

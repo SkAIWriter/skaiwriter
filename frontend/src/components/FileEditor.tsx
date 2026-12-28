@@ -11,7 +11,7 @@ import { ReadAloud, SpeedPicker, useRememberedSpeed } from './ReadAloud';
 import { ListenEdit } from './ListenEdit';
 import { PictureDialog, StoryMarkdown, usePictureThumbnails } from './Pictures';
 import { ImageIcon } from 'lucide-react';
-import { imageLine } from '@skai/shared';
+import { imageLine, type CanvasFile } from '@skai/shared';
 
 const MODE_TEXT = {
   intent: 'Saving adds this edit as an intent. The file changes when you accept a merge.',
@@ -126,6 +126,16 @@ function TextFileEditor({ pid, path, onOpenMerge }: { pid: string; path: string;
     },
   });
 
+  const publish = useMutation({
+    mutationFn: (included: boolean) => api.setInPublication(pid, path, included),
+    onSuccess: (_ok, included) => {
+      // Set here, not only refetched: between the two the box showed its old value for a moment.
+      qc.setQueryData<CanvasFile>(['file', pid, path], (f) => f && { ...f, inPublication: included });
+      // Everything that says what is published or already made follows: the project, the outputs.
+      void qc.invalidateQueries();
+    },
+  });
+
   /** Put a picture line after the paragraph the cursor is in, as its own paragraph. */
   const place = (id: string, caption: string) => {
     const view = editor.current?.view;
@@ -146,6 +156,8 @@ function TextFileEditor({ pid, path, onOpenMerge }: { pid: string; path: string;
   if (file.error) return <div className="p-4"><ErrorNote error={file.error} /></div>;
   if (!file.data) return <div className="p-4 text-sm text-muted">Loading…</div>;
   const mode = file.data.editMode;
+  // The click shows at once; the server's answer replaces it.
+  const included = publish.isPending ? publish.variables : file.data.inPublication;
   const showFormatted = isMarkdown && (reading ?? mode === 'read-only');
 
   return (
@@ -153,6 +165,12 @@ function TextFileEditor({ pid, path, onOpenMerge }: { pid: string; path: string;
       {/* Wraps, so Save / Add as an intent never slides out of sight behind the badges and tools. */}
       <div className="flex flex-wrap items-center gap-2 border-b border-line bg-surface px-4 py-2">
         <FileLabel path={path} />
+        {included !== null && (
+          <label className="flex items-center gap-1.5 whitespace-nowrap text-xs">
+            <input type="checkbox" checked={included} disabled={publish.isPending} onChange={(e) => publish.mutate(e.target.checked)} />
+            Included in Publication
+          </label>
+        )}
         {dirty && <Badge tone="warn">unsaved</Badge>}
         {file.data.pendingEdit !== null && (
           <button type="button" onClick={onOpenMerge} title="This edit is an intent waiting to merge. Open Merge your changes to run it.">
@@ -192,8 +210,13 @@ function TextFileEditor({ pid, path, onOpenMerge }: { pid: string; path: string;
           )}
         </div>
       </div>
+      {included === false && (
+        <h2 role="alert" className="border-b border-warn/40 bg-warn/10 px-4 py-2 text-sm font-semibold text-warn">
+          NOT INCLUDED IN PUBLICATION
+        </h2>
+      )}
       {!showFormatted && <p className="border-b border-line bg-sunken px-4 py-1.5 text-xs text-muted">{MODE_TEXT[mode]}</p>}
-      <ErrorNote error={save.error} />
+      <ErrorNote error={save.error ?? publish.error} />
       {added && mode === 'intent' && (
         <div className="flex items-center gap-3 border-b border-line bg-accent/10 px-4 py-2 text-sm">
           Added as an intent. Nothing changes until you merge it and accept the result.

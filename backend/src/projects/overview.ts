@@ -16,7 +16,7 @@ export async function projectOverview(store: ProjectStore): Promise<ProjectOverv
 
   const builds = await latestBuilds(store);
   const pdfs = Object.entries(builds.builds)
-    .filter(([, b]) => b.status === 'ready' && b.rounds.length > 0)
+    .filter(([slug, b]) => b.status === 'ready' && b.rounds.length > 0 && !builds.outdated.includes(slug))
     .map(([profile, b]) => ({ profile, name: b.profileName, pages: b.rounds.at(-1)?.pages ?? 0 }));
   const covers = await coverSummary(store);
   const ebook = await ebookInfo(store);
@@ -28,6 +28,6 @@ export async function projectOverview(store: ProjectStore): Promise<ProjectOverv
     words: texts.reduce((sum, t) => sum + wordCount(t), 0),
     pictures,
     lastWorkedAt: await store.lastAuthorInputAt(),
-    outputs: { pdfs, covers: covers.count, currentCover: covers.current, ebookProblem: ebook.problem, audio },
+    outputs: { pdfs, pdfsOutdated: builds.outdated.length > 0, covers: covers.count, currentCover: covers.current, ebookProblem: ebook.problem, audio },
   };
 }

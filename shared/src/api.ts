@@ -13,6 +13,8 @@ export interface ProjectState {
   missingFields: MissingField[];
   latestVersion: number;
   cost: CostSummary;
+  /** Files of the latest draft the author excluded from publication, in book order. */
+  excludedFiles: string[];
   changeSet: ChangeSet | null;
   /** "Merge your changes" (spec §10.4): the one merge and what the author can do, decided on the backend. */
   merge: MergeRecord;
@@ -115,6 +117,8 @@ export interface CanvasFile {
   editMode: CanvasEditMode;
   /** The author's unmerged canvas edit of this file, if any. */
   pendingEdit: string | null;
+  /** Whether this file is published; null when that isn't a question (only the latest draft is published). */
+  inPublication: boolean | null;
 }
 
 /** A new draft candidate, as the author describes it. Empty provider or model means the defaults. */
@@ -288,6 +292,8 @@ export interface PdfRound {
   understood: string;
   /** Draft files left out of this PDF, because the author asked. */
   leftOut: string[];
+  /** Draft files the author had excluded from publication when it was printed. */
+  excluded: string[];
   /** Sheets the book pages were put on, two pages a side; 0 when each page is its own PDF page. */
   sheets: number;
   /** How to print, cut or fold the sheets, in plain words; empty when there are no sheets. */
@@ -311,6 +317,8 @@ export interface PdfBuildsState {
   profiles: PdfProfile[];
   /** Builds of the latest version, by profile slug. */
   builds: Record<string, PdfBuild>;
+  /** Profiles whose PDF was printed before the author changed which files are published. */
+  outdated: string[];
   /** What one run costs at most, per profile slug. */
   estimates: Record<string, CostEstimate>;
   /** Why nothing can be built yet (no version, missing fields), or null. */
@@ -581,6 +589,8 @@ export interface ProjectOverview {
     pdfs: { profile: string; name: string; pages: number }[];
     /** Cover versions made, and the one in use. */
     covers: number;
+    /** A PDF was made before the author changed which files are published, so it isn't listed. */
+    pdfsOutdated: boolean;
     currentCover: number | null;
     /** The ebook is made on request; why it can't be yet, or null when it can. */
     ebookProblem: string | null;

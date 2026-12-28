@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { marked, type Token, type Tokens } from 'marked';
 import type { CoverVersion, EbookInfo } from '@skai/shared';
-import { readDraft, sortPaths } from '../projects/content';
+import { sortPaths } from '../projects/content';
+import { NOTHING_PUBLISHED, readPublished } from '../projects/publication';
 import { EXT, versionPictures } from '../projects/pictures';
 import type { ProjectStore } from '../projects/projectStore';
 import { getPrinter } from '../providers/print';
@@ -208,7 +209,7 @@ export function epubEntries(book: EbookBook): ZipEntry[] {
 
 /** The parts of the book the ebook is made from, and why it can't be made yet. */
 async function gather(store: ProjectStore): Promise<{ info: EbookInfo; book: Omit<EbookBook, 'cover'> | null; cover: Awaited<ReturnType<typeof currentCover>> }> {
-  const draft = await readDraft(store);
+  const draft = await readPublished(store);
   const meta = await store.readMeta();
   const words = (await readSettings(store)).words;
   const cover = await currentCover(store);
@@ -228,7 +229,7 @@ async function gather(store: ProjectStore): Promise<{ info: EbookInfo; book: Omi
     pictures: pictures.size,
     cover: cover?.n ?? null,
     fileName: `${safe} - v${draft.version}.epub`,
-    problem: draft.version === 0 || !files.length ? 'There is no draft yet. Merge your changes into a first version, then make the ebook.' : null,
+    problem: draft.excluded.length && !files.length ? NOTHING_PUBLISHED : draft.version === 0 || !files.length ? 'There is no draft yet. Merge your changes into a first version, then make the ebook.' : null,
   };
   if (info.problem) return { info, book: null, cover };
   return {
