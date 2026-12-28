@@ -102,7 +102,7 @@ export function ConfigScreen() {
             </p>
             <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <TextField label="OpenAI voice (optional)" value={draft.OPENAI_TTS_VOICE ?? ''} onChange={set('OPENAI_TTS_VOICE')} placeholder="marin" />
-              <TextField label="OpenAI speech model (optional)" value={draft.OPENAI_TTS_MODEL ?? ''} onChange={set('OPENAI_TTS_MODEL')} placeholder="gpt-4o-mini-tts" />
+              <TextField label="OpenAI speech model (optional)" value={draft.OPENAI_TTS_MODEL ?? ''} onChange={set('OPENAI_TTS_MODEL')} placeholder="gpt-realtime-2.1-mini" />
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <TextField label="ElevenLabs API key" type="password" value={draft.ELEVENLABS_API_KEY ?? ''} onChange={set('ELEVENLABS_API_KEY')} />

@@ -1,27 +1,39 @@
 import { createHash } from 'node:crypto';
-import { versionName, withoutImages, type BackgroundJob, type SpeechEstimate, type SpeechVoices } from '@skai/shared';
+import { z } from 'zod';
+import { versionName, type BackgroundJob, type SpeechCheck, type SpeechEstimate, type SpeechVoices } from '@skai/shared';
 import { latestJob, runningJob, startJob } from '../projects/jobs';
 import { createLogger } from '../logger';
 import { sortPaths } from '../projects/content';
 import { excludedFiles, NOTHING_PUBLISHED, readPublished } from '../projects/publication';
 import type { ProjectStore } from '../projects/projectStore';
 import { AUDIO_DIR } from '../projects/folders';
-import { ttsProvider, type PronunciationHint, type TtsProvider } from '../providers/tts';
-import { mp3Silence } from '../providers/tts/mp3';
+import { transcriber, type Transcriber } from '../providers/transcribe';
+import { ttsProvider, type NarrationGuide, type TtsProvider } from '../providers/tts';
+import { mp3Seconds, mp3Silence } from '../providers/tts/mp3';
 import { mapLimit } from '../concurrency';
 import { readPronunciation } from '../projects/pronunciation';
 import { ProviderNotConfiguredError } from '../providers/llm/types';
-import { costSummary, recordSpeech } from '../trace/tracer';
+import { costSummary, newTraceId, recordRealtime, recordSpeech, recordTranscription } from '../trace/tracer';
 import { checkSpendCap } from '../agents/runner';
 import { StorageNotFoundError } from '../storage/types';
 import { loadPrices, priceFor } from '../trace/prices';
+import { misreadings, type Misreading } from './speechCheck';
+import { piecesOf, respell, withSpokenHeading, type SpeechPiece } from './speechText';
 
-/** Default chunk size; each provider sets its own limit. Long text goes in paragraph-aligned chunks. */
-const CHUNK_CHARS = 4000;
-/** Chunks spoken at once: faster for a long text, within what speech services allow. */
-const PARALLEL_CHUNKS = 4;
-/** Each chunk of a long text, cached on its own. */
+export class SpeechError extends Error {}
+
+/** Pieces read at once: faster for a long text, within what speech services allow. */
+const PARALLEL_PIECES = 6;
+/** Each piece, cached on its own as `<key>.mp3`, with what its check found in `<key>.json`. */
 const PARTS_DIR = `${AUDIO_DIR}/parts`;
+/** A piece that differs from its text is read again; the best of this many is kept. */
+const MAX_READS = 3;
+/** For the check's part of an estimate: a thousand characters take about a minute to say. */
+const MINUTES_PER_THOUSAND_CHARS = 1;
+/** Readings per piece an estimate allows for: a real chapter took 26 for its 22 pieces (2026-12-28). */
+const READS_PER_PIECE = 1.2;
+/** What the trace calls these readings, beside the conversations of Listen and edit. */
+const NARRATION = 'read-aloud';
 const log = createLogger('Speech');
 
 function requireTts(): TtsProvider {
@@ -30,44 +42,58 @@ function requireTts(): TtsProvider {
   return provider;
 }
 
-/** Read-aloud reads prose, not Markdown markup. */
-export function speakableText(markdown: string): string {
-  // Pictures are not read aloud.
-  return withoutImages(markdown)
-    .replace(/^#{1,6}\s+/gm, '')
-    .replace(/[*_`>]+/g, '')
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
+/** One text, or several sections read in order with a pause between them. */
+export type SpeechText = string | string[];
+
+export interface SpeechOptions {
+  voice?: string;
+  /** The file being read: names the saved audio, and says whether its heading gets the author's chapter word. */
+  name?: string;
 }
 
-export function chunkText(text: string, max = CHUNK_CHARS): string[] {
-  const chunks: string[] = [];
-  let current = '';
-  for (const para of text.split(/\n\n+/)) {
-    const pieces = para.length > max ? para.match(new RegExp(`[^]{1,${max}}(?=\\s|$)`, 'g')) ?? [para] : [para];
-    for (const piece of pieces) {
-      if (current && current.length + piece.length + 2 > max) {
-        chunks.push(current);
-        current = '';
-      }
-      current = current ? `${current}\n\n${piece}` : piece;
-    }
-  }
-  if (current) chunks.push(current);
-  return chunks;
+interface PlannedPiece extends SpeechPiece {
+  /** The words sent to the voice: the text, with names spelled as they are said. */
+  said: string;
+  key: string;
 }
 
-/** The hints a service can use; only those change its audio, so only those are in the cache key. */
-async function usableHints(store: ProjectStore, provider: TtsProvider): Promise<PronunciationHint[]> {
-  if (provider.pronunciation === 'none') return [];
-  const hints = await readPronunciation(store);
-  return provider.pronunciation === 'cases' ? hints.filter((h) => h.term && h.sayAs) : hints;
+/** Everything one reading needs, worked out the same way for the estimate and the reading. */
+interface Plan {
+  provider: TtsProvider;
+  checker: Transcriber | null;
+  voice: string;
+  guide: NarrationGuide;
+  pieces: PlannedPiece[];
+  /** Names the finished audio. */
+  key: string;
+  notes: { used: number; ignored: number };
 }
 
-/** Audio depends on the voice, the model, the author's pronunciation notes and the text. */
-function audioKey(voice: string, model: string, hints: PronunciationHint[], text: string): string {
-  return createHash('sha256').update(`${voice}\0${model}\0${JSON.stringify(hints)}\0${text}`).digest('hex').slice(0, 24);
+const hash = (...parts: unknown[]) => createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 24);
+
+/**
+ * A piece's key holds what changes how it sounds: the voice, the model, the words sent, the style and
+ * the general notes. A note for one name changes only the pieces with that name in them, because the
+ * name is respelled in the words sent.
+ */
+async function planFor(store: ProjectStore, raw: SpeechText, opts: SpeechOptions): Promise<Plan> {
+  const provider = requireTts();
+  const { narration } = await store.readMeta();
+  const all = await readPronunciation(store);
+  const cases = all.filter((h) => h.term && h.sayAs);
+  // A service with its own dictionary gets the cases there; one that follows notes gets the names respelled.
+  const respells = provider.pronunciation === 'notes';
+  const guide: NarrationGuide = respells
+    ? { style: narration.style, hints: all.filter((h) => !cases.includes(h)) }
+    : { style: '', hints: provider.pronunciation === 'cases' ? cases : [] };
+  const voice = opts.voice ?? provider.voice;
+  const sections = typeof raw === 'string' ? [opts.name ? withSpokenHeading(raw, opts.name, narration.chapterWord) : raw] : raw;
+  const pieces = piecesOf(sections, provider.maxChars).map((p) => {
+    const said = respells ? respell(p.text, cases) : p.text;
+    return { ...p, said, key: hash(voice, provider.model, guide, said) };
+  });
+  const used = respells ? all.length : guide.hints.length;
+  return { provider, checker: transcriber(), voice, guide, pieces, key: hash(pieces.map((p) => [p.pause, p.key])), notes: { used, ignored: all.length - used } };
 }
 
 /** A readable file name for the tree, e.g. "chapter-01-marin-b3058b6f2b87a7d5be67e1b7.mp3". */
@@ -75,63 +101,116 @@ function slug(name: string): string {
   return name.replace(/\.(md|txt)$/, '').replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
 }
 
-/**
- * Audio is cached by a hash of voice, model and text. The name in front only helps the
- * author find it, so the cache matches on the hash whatever the file was called.
- */
+/** Made audio is found by the key at the end of its name; the name in front only helps the author. */
 async function findCached(store: ProjectStore, key: string): Promise<string | null> {
   if (!(await store.exists(AUDIO_DIR))) return null;
   return (await store.listFiles(AUDIO_DIR)).find((f) => !f.startsWith(`${PARTS_DIR}/`) && f.endsWith(`${key}.mp3`)) ?? null;
 }
 
-/** A pause this long goes between sections (the chapters of a book). */
-export const SECTION_PAUSE_SECONDS = 3;
+const partPath = (key: string) => `${PARTS_DIR}/${key}.mp3`;
+const checkPath = (key: string) => `${PARTS_DIR}/${key}.json`;
 
-/** One text, or several sections read in order with a pause between them. */
-export type SpeechText = string | string[];
+/** What is kept about a piece: how long it lasts, and what its check found (null when it couldn't be checked). */
+const PartRecord = z.object({
+  seconds: z.number(),
+  misreadings: z.array(z.object({ before: z.string(), wrote: z.string(), after: z.string(), heard: z.string() })).nullable(),
+});
 
-function sectionsOf(raw: SpeechText): string[] {
-  return (Array.isArray(raw) ? raw : [raw]).map(speakableText).filter(Boolean);
+async function missingPieces(store: ProjectStore, pieces: PlannedPiece[]): Promise<PlannedPiece[]> {
+  const made = new Set((await store.exists(PARTS_DIR)) ? await store.listFiles(PARTS_DIR) : []);
+  const missing = new Map(pieces.filter((p) => !made.has(partPath(p.key))).map((p) => [p.key, p]));
+  return [...missing.values()];
 }
 
-/** The key covers the section breaks too, since they are part of the audio. One section keys as plain text. */
-function sectionsKey(voice: string, model: string, hints: PronunciationHint[], sections: string[]): string {
-  return audioKey(voice, model, hints, sections.length > 1 ? `${SECTION_PAUSE_SECONDS}\0${sections.join('\0\0')}` : (sections[0] ?? ''));
+/** What reading these pieces and checking them costs, or null when the voice has no price. */
+function readingUsd({ provider, checker }: Plan, pieces: PlannedPiece[]): number | null {
+  const prices = loadPrices();
+  const perThousand = priceFor(prices, provider.id, provider.model)?.perThousandChars;
+  if (perThousand === undefined) return null;
+  const thousands = pieces.reduce((n, p) => n + p.said.length, 0) / 1000;
+  const checking = checker ? (priceFor(prices, checker.id, checker.model)?.perMinute ?? 0) * MINUTES_PER_THOUSAND_CHARS : 0;
+  return thousands * (perThousand + checking) * (checker ? READS_PER_PIECE : 1);
 }
 
-export async function estimateSpeech(store: ProjectStore, raw: SpeechText, voice?: string): Promise<SpeechEstimate> {
-  const provider = requireTts();
-  const sections = sectionsOf(raw);
-  const characters = sections.reduce((n, t) => n + t.length, 0);
-  const price = priceFor(loadPrices(), provider.id, provider.model);
-  const usd = price?.perThousandChars !== undefined ? (characters / 1000) * price.perThousandChars : null;
+/** Where the made audio still differs from the text, from the record of each piece. */
+async function checkOf(store: ProjectStore, pieces: PlannedPiece[]): Promise<SpeechCheck> {
+  const check: SpeechCheck = { pieces: pieces.length, checked: 0, doubts: [] };
+  let at = 0;
+  for (const p of pieces) {
+    at += p.pause;
+    const raw = await store.readOptional(checkPath(p.key));
+    const record = raw ? PartRecord.parse(JSON.parse(raw)) : null;
+    if (record?.misreadings) {
+      check.checked += 1;
+      for (const m of record.misreadings) check.doubts.push({ at: Math.round(at), ...m });
+    }
+    at += record?.seconds ?? 0;
+  }
+  return check;
+}
+
+export async function estimateSpeech(store: ProjectStore, raw: SpeechText, opts: SpeechOptions = {}): Promise<SpeechEstimate> {
+  const plan = await planFor(store, raw, opts);
+  const missing = await missingPieces(store, plan.pieces);
+  const cached = (await findCached(store, plan.key)) !== null;
+  const usd = readingUsd(plan, missing);
   const meta = await store.readMeta();
   const spent = await costSummary(store, meta);
-  const hints = await usableHints(store, provider);
-  const all = (await readPronunciation(store)).length;
   return {
-    provider: provider.label,
-    characters,
+    provider: plan.provider.label,
+    characters: plan.pieces.reduce((n, p) => n + p.text.length, 0),
+    remaining: missing.reduce((n, p) => n + p.text.length, 0),
     usd,
-    pronunciationUsed: hints.length,
-    pronunciationIgnored: all - hints.length,
-    cached: (await findCached(store, sectionsKey(voice ?? provider.voice, provider.model, hints, sections))) !== null,
+    pronunciationUsed: plan.notes.used,
+    pronunciationIgnored: plan.notes.ignored,
+    cached,
+    checks: plan.checker !== null,
+    check: cached ? await checkOf(store, plan.pieces) : null,
     exceedsCap: spent.totalUsd + (usd ?? 0) > meta.budget.capUsd,
   };
 }
 
-export interface SpeakOptions {
-  voice?: string;
-  /** Names the saved file, e.g. the chapter's file name. */
-  name?: string;
+export interface SpeakOptions extends SpeechOptions {
   onProgress?: (done: number, total: number) => void;
-  /** Stops before the next chunk; chunks already made stay cached. */
+  /** Stops before the next piece; pieces already made stay cached. */
   signal?: AbortSignal;
 }
 
-/** How many requests a text takes; a job shows progress against it. */
-export function chunkCount(raw: SpeechText, provider: TtsProvider): number {
-  return sectionsOf(raw).reduce((n, t) => n + chunkText(t, provider.maxChars).length, 0);
+/** What the voice said that the text doesn't, or null when it couldn't be transcribed: the reading is kept, unchecked. */
+async function checkReading(store: ProjectStore, checker: Transcriber, traceId: string, piece: PlannedPiece, audio: Uint8Array): Promise<Misreading[] | null> {
+  const startMs = Date.now();
+  try {
+    const { text, usage } = await checker.transcribe(audio);
+    await recordTranscription(store, { traceId, provider: checker.id, model: checker.model, ...usage, seconds: usage.seconds || mp3Seconds(audio), startMs, endMs: Date.now() });
+    return misreadings(piece.text, piece.said, text);
+  } catch (err) {
+    log.warn({ err }, 'Could not check a passage read aloud; keeping it unchecked');
+    return null;
+  }
+}
+
+/** Read one piece until it matches its text, or keep the closest of a few readings. */
+async function readPiece(store: ProjectStore, plan: Plan, traceId: string, piece: PlannedPiece, signal?: AbortSignal): Promise<Uint8Array> {
+  const { provider, checker, voice, guide } = plan;
+  let best: { audio: Uint8Array; found: Misreading[] | null } | null = null;
+  const wordsOff = (found: Misreading[] | null) => (found ?? []).reduce((n, m) => n + m.wrote.length + m.heard.length, 0);
+  for (let read = 0; read < MAX_READS; read++) {
+    signal?.throwIfAborted();
+    await checkSpendCap(store);
+    const startMs = Date.now();
+    const { audio, tokens } = await provider.synthesize(piece.said, voice, guide);
+    const call = { provider: provider.id, model: provider.model, startMs, endMs: Date.now() };
+    if (tokens) await recordRealtime(store, { ...call, traceId, purpose: NARRATION, tokens });
+    else await recordSpeech(store, { ...call, voice, characters: piece.said.length });
+    const found = checker ? await checkReading(store, checker, traceId, piece, audio) : null;
+    if (!best || wordsOff(found) < wordsOff(best.found)) best = { audio, found };
+    if (!found?.length) break;
+  }
+  if (!best) throw new Error('No reading was made.');
+  // The record first: a piece counts as made once its audio is there.
+  await store.writeAssistant(checkPath(piece.key), JSON.stringify({ seconds: mp3Seconds(best.audio), misreadings: best.found } satisfies z.infer<typeof PartRecord>));
+  await store.writeAssistantBytes(partPath(piece.key), best.audio);
+  return best.audio;
 }
 
 function join(parts: Uint8Array[]): Uint8Array {
@@ -146,58 +225,44 @@ function join(parts: Uint8Array[]): Uint8Array {
 
 /**
  * Speak text the author chose to hear. Never called without the author's click (spec §10).
- * Long text goes in chunks, several at a time; each chunk is cached on its own, so a
- * failure partway through never pays twice for the same text. Sections are chunked on
- * their own and joined with a pause, so no chunk runs across a chapter break.
+ * The text goes in short pieces, several at a time; each is transcribed, compared with its text and
+ * read again if words are missing or changed (speech models drop sentences and report success).
+ * Each piece is cached on its own, so a failure or a small edit never pays twice for the same words.
  */
 export async function speak(store: ProjectStore, raw: SpeechText, opts: SpeakOptions = {}): Promise<{ audio: Uint8Array; path: string }> {
-  const provider = requireTts();
-  const sections = sectionsOf(raw);
-  const chosen = opts.voice ?? provider.voice;
-  const hints = await usableHints(store, provider);
-  const key = sectionsKey(chosen, provider.model, hints, sections);
-  const cached = await findCached(store, key);
+  const plan = await planFor(store, raw, opts);
+  const cached = await findCached(store, plan.key);
   if (cached) return { audio: await store.readBytes(cached), path: cached };
+  const { pieces } = plan;
+  if (!pieces.length) throw new SpeechError('There are no words here to read.');
   const label = opts.name ? slug(opts.name) : '';
-  const path = `${AUDIO_DIR}/${label ? `${label}-` : ''}${slug(chosen)}-${key}.mp3`;
+  const path = `${AUDIO_DIR}/${label ? `${label}-` : ''}${slug(plan.voice)}-${plan.key}.mp3`;
 
-  const chunks = sections.flatMap((text, section) => chunkText(text, provider.maxChars).map((chunk) => ({ section, chunk })));
-  const partPath = (chunk: string) => `${PARTS_DIR}/${audioKey(chosen, provider.model, hints, chunk)}.mp3`;
-  // The spend cap holds for speech too: what isn't cached yet must fit under it, and each chunk
-  // checks again, since chunks run in parallel (review fault 7: the cap was used for the estimate only).
-  let todoChars = 0;
-  for (const c of chunks) if (chunks.length === 1 || !(await store.exists(partPath(c.chunk)))) todoChars += c.chunk.length;
-  const perThousand = priceFor(loadPrices(), provider.id, provider.model)?.perThousandChars ?? 0;
-  await checkSpendCap(store, (todoChars / 1000) * perThousand, 'Reading this aloud');
-  const speakChunk = async (chunk: string): Promise<Uint8Array> => {
-    if (chunks.length > 1 && (await store.exists(partPath(chunk)))) return store.readBytes(partPath(chunk));
-    opts.signal?.throwIfAborted();
-    await checkSpendCap(store);
-    const startMs = Date.now();
-    const audio = await provider.synthesize(chunk, chosen, hints);
-    await recordSpeech(store, { provider: provider.id, model: provider.model, voice: chosen, characters: chunk.length, startMs, endMs: Date.now() });
-    if (chunks.length > 1) await store.writeAssistantBytes(partPath(chunk), audio);
-    return audio;
-  };
-  let done = 0;
-  const parts = await mapLimit(chunks, PARALLEL_CHUNKS, async (c) => {
-    const audio = await speakChunk(c.chunk);
-    opts.onProgress?.(++done, chunks.length);
-    return audio;
+  // The spend cap holds for speech too: what isn't made yet must fit under it, and each reading
+  // checks again, since pieces run in parallel (review fault 7: the cap was used for the estimate only).
+  const missing = await missingPieces(store, pieces);
+  await checkSpendCap(store, readingUsd(plan, missing) ?? 0, 'Reading this aloud');
+  const traceId = newTraceId();
+  let done = pieces.length - missing.length;
+  opts.onProgress?.(done, pieces.length);
+  await mapLimit(missing, PARALLEL_PIECES, async (piece) => {
+    await readPiece(store, plan, traceId, piece, opts.signal);
+    opts.onProgress?.(++done, pieces.length);
   });
 
-  // A pause between sections, in the speech's own format.
-  const silence = sections.length > 1 && parts[0] ? mp3Silence(parts[0], SECTION_PAUSE_SECONDS) : null;
-  if (sections.length > 1 && !silence) log.warn({ provider: provider.id }, 'Speech is not Layer III MP3; sections are joined without a pause');
-  const ordered = parts.flatMap((p, i) => (silence && i > 0 && chunks[i]?.section !== chunks[i - 1]?.section ? [silence, p] : [p]));
-  const joined = join(ordered);
+  const parts: Uint8Array[] = [];
+  for (const piece of pieces) {
+    const audio = await store.readBytes(partPath(piece.key));
+    const silence = piece.pause ? mp3Silence(audio, piece.pause) : null;
+    if (piece.pause && !silence) log.warn({ provider: plan.provider.id }, 'Speech is not Layer III MP3; pieces are joined without a pause');
+    parts.push(...(silence ? [silence, audio] : [audio]));
+  }
+  const joined = join(parts);
   await store.writeAssistantBytes(path, joined);
   return { audio: joined, path };
 }
 
 /* ---------- The whole book as one file ---------- */
-
-export class SpeechError extends Error {}
 
 /** Names a whole-book reading after what it reads: the version, and which files the author excluded from it. */
 function bookTag(version: number, excluded: string[]): string {
@@ -208,10 +273,11 @@ function bookTag(version: number, excluded: string[]): string {
 export async function bookText(store: ProjectStore): Promise<{ chapters: string[]; name: string; version: number }> {
   const draft = await readPublished(store);
   if (!draft.version) throw new SpeechError('There is no committed draft to read yet.');
-  const chapters = sortPaths(Object.keys(draft.files)).map((p) => draft.files[p] ?? '');
+  const { fields, narration } = await store.readMeta();
+  const chapters = sortPaths(Object.keys(draft.files)).map((p) => withSpokenHeading(draft.files[p] ?? '', p.split('/').pop() ?? '', narration.chapterWord));
   if (!chapters.length) throw new SpeechError(NOTHING_PUBLISHED);
   // Short, so the tag is never cut off the file's name (slug).
-  const title = ((await store.readMeta()).fields.workingTitle ?? 'book').slice(0, 30);
+  const title = (fields.workingTitle ?? 'book').slice(0, 30);
   return { chapters, name: `${title}-${bookTag(draft.version, draft.excluded)}`, version: draft.version };
 }
 
@@ -250,7 +316,6 @@ export async function startBookAudio(store: ProjectStore, voice?: string): Promi
     store.projectId,
     { kind: 'book-audio', label: 'The whole book, read aloud', detail: `v${String(version).padStart(4, '0')} in ${chosen}`, step: 'Reading chapters aloud' },
     async (job) => {
-      job.progress(0, chunkCount(chapters, provider));
       const { path } = await speak(store, chapters, { voice: chosen, name, signal: job.signal, onProgress: (done, total) => job.progress(done, total) });
       return { path };
     },

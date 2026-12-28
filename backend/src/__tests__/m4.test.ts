@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { bookAudioJob, chunkText, estimateSpeech, readAudio, speak, speakableText, startBookAudio } from '../producer/speech';
+import { bookAudioJob, estimateSpeech, readAudio, speak, startBookAudio } from '../producer/speech';
+import { chunkText, speakableText } from '../producer/speechText';
 import { makeDerivative } from '../producer/derivative';
 import { listAgents } from '../agents/definitions';
 import { listRegressionCases, addRegressionCase } from '../agents/regression';
@@ -25,7 +26,7 @@ vi.mock('../providers/tts', () => ({
       fake.spoken.push(text);
       fake.voices.push(voice);
       // One MPEG-2 Layer III frame header when the test wants real-looking speech.
-      return fake.mp3 ? new Uint8Array([0xff, 0xf3, 0xc4, 0xc4, 0, 0, 0, 0]) : new Uint8Array([1, 2, 3]);
+      return { audio: fake.mp3 ? new Uint8Array([0xff, 0xf3, 0xc4, 0xc4, 0, 0, 0, 0]) : new Uint8Array([1, 2, 3]) };
     },
   }),
 }));
@@ -55,7 +56,7 @@ describe('read-aloud', () => {
     await speak(store, 'Sherry went to the beach.', { voice: 'other-voice' });
     await speak(store, 'Sherry went to the beach.', { voice: 'other-voice' });
     expect(fake.voices).toEqual(['other-voice']);
-    expect((await estimateSpeech(store, 'Sherry went to the beach.', 'other-voice')).cached).toBe(true);
+    expect((await estimateSpeech(store, 'Sherry went to the beach.', { voice: 'other-voice' })).cached).toBe(true);
 
     // Audio gets a readable name, and only the audio folder is served.
     await speak(store, 'A new line.', { voice: 'test-voice', name: 'chapter-01.md' });
@@ -99,13 +100,14 @@ describe('the whole book aloud', () => {
     expect(job?.status).toBe('done');
     expect(job?.done).toBe(job?.total);
     // Across both tries, every chunk was paid for exactly once.
+    expect(new Set(fake.spoken).size).toBe(job?.total);
     expect(fake.spoken.length).toBe(job?.total);
     expect(paid).toBeGreaterThan(0);
     expect(fake.spoken.findIndex((s) => s.includes('One paragraph 0'))).toBeGreaterThanOrEqual(0);
     expect(job?.path).toMatch(/^assistant\/audio\/The-Furnace-v0001-test-voice-.*\.mp3$/);
-    // Chapters are read separately, with three seconds of silence between them (125 frames of 384 bytes).
+    // Chapters are read separately, with three seconds of silence between them (125 frames of 384 bytes), and half a second (21) between pieces.
     expect(fake.spoken.some((c) => c.includes('One paragraph') && c.includes('Two paragraph'))).toBe(false);
-    expect((await readAudio(store, job?.path ?? '')).length).toBe(8 * (job?.total ?? 0) + 125 * 384);
+    expect((await readAudio(store, job?.path ?? '')).length).toBe(8 * (job?.total ?? 0) + (125 + 21 * ((job?.total ?? 0) - 2)) * 384);
     fake.mp3 = false;
   });
 });

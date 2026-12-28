@@ -50,7 +50,7 @@ describe('what is included in publication', () => {
     const store = await project();
     await setInPublication(store, notes(1), false);
     expect((await ebookInfo(store)).chapters.map((c) => c.file)).toEqual(['chapter-01.md']);
-    expect((await bookText(store)).chapters).toEqual([CHAPTER]);
+    expect((await bookText(store)).chapters).toEqual([CHAPTER.replace('# One', '# Chapter One.')]);
     const names = unzip((await publishZip(store)).data).map((f) => f.name);
     expect(names.some((n) => n.endsWith('draft/chapter-01.md'))).toBe(true);
     expect(names.some((n) => n.includes('scratchpad'))).toBe(false);

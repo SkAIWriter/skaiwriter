@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { encodeProjectId } from '@skai/shared';
-import type { PronunciationHint } from '../providers/tts';
+import type { NarrationGuide, PronunciationHint } from '../providers/tts';
 import { ALL_FIELDS, FakeProvider, tempWorkspace } from './helpers';
 
-const fake = vi.hoisted(() => ({ provider: null as unknown, mode: 'notes' as 'notes' | 'cases' | 'none', heard: [] as PronunciationHint[][] }));
+const fake = vi.hoisted(() => ({ provider: null as unknown, mode: 'notes' as 'notes' | 'cases' | 'none', heard: [] as PronunciationHint[][], said: [] as string[] }));
 vi.mock('../providers/llm/registry', () => ({
   resolveModel: () => ({ provider: fake.provider, model: 'claude-opus-5-5' }),
   providerStatuses: () => [],
@@ -18,16 +18,17 @@ vi.mock('../providers/tts', () => ({
     voice: 'test-voice',
     pronunciation: fake.mode,
     listVoices: async () => [],
-    synthesize: async (_text: string, _voice: string, hints: PronunciationHint[]) => {
+    synthesize: async (text: string, _voice: string, { hints }: NarrationGuide) => {
       fake.heard.push(hints);
-      return new Uint8Array([1]);
+      fake.said.push(text);
+      return { audio: new Uint8Array([1]) };
     },
   }),
 }));
 
 const { buildServer } = await import('../server');
 const { speak, estimateSpeech } = await import('../producer/speech');
-const { readPronunciation } = await import('../projects/pronunciation');
+const { readPronunciation, writePronunciation } = await import('../projects/pronunciation');
 const { narration } = await import('../providers/tts/openai');
 
 const RULE = { note: 'Every model in the story is named for a day of the week and said as that day.', term: '', sayAs: '' };
@@ -56,7 +57,9 @@ describe('read-aloud pronunciation', () => {
     fake.mode = 'notes';
     fake.heard = [];
     const first = await speak(store, 'Zorbday woke.');
-    expect(fake.heard).toEqual([[RULE, CASE]]);
+    // The general rule goes as an instruction; the one name is written the way it is said.
+    expect(fake.heard).toEqual([[RULE]]);
+    expect(fake.said).toEqual(['Thursday woke.']);
     expect((await estimateSpeech(store, 'Zorbday woke.')).pronunciationUsed).toBe(2);
 
     // A dictionary-only service gets the concrete cases, and is told which notes it can't follow.
@@ -64,6 +67,7 @@ describe('read-aloud pronunciation', () => {
     fake.heard = [];
     await speak(store, 'Zorbday woke.');
     expect(fake.heard).toEqual([[CASE]]);
+    expect(fake.said.at(-1)).toBe('Zorbday woke.');
     const e = await estimateSpeech(store, 'Zorbday woke.');
     expect([e.pronunciationUsed, e.pronunciationIgnored]).toEqual([1, 1]);
 
@@ -75,6 +79,13 @@ describe('read-aloud pronunciation', () => {
     const second = await speak(store, 'Zorbday woke.');
     expect(fake.heard).toEqual([[RULE]]);
     expect(second.path).not.toBe(first.path);
+    // A note for one name leaves text without that name as it was made.
+    fake.heard = [];
+    await speak(store, 'Nobody woke.');
+    await writePronunciation(store, [RULE, CASE]);
+    await speak(store, 'Nobody woke.');
+    expect(fake.heard).toHaveLength(1);
+    await writePronunciation(store, [RULE]);
 
     // A turn that says nothing about pronunciation leaves the list alone.
     fake.provider = new FakeProvider({ producer_chat: () => ({ reply: 'Hi.', intents: [] }) });
@@ -82,9 +93,13 @@ describe('read-aloud pronunciation', () => {
     expect(await readPronunciation(store)).toEqual([RULE]);
   });
 
-  it('gives OpenAI the notes as narrator instructions', () => {
-    expect(narration([])).not.toContain('Pronounce');
-    const text = narration([RULE, CASE]);
+  it('gives OpenAI the style and the notes as narrator instructions', () => {
+    const bare = narration({ style: '', hints: [] });
+    expect(bare).toContain('word for word');
+    expect(bare).not.toContain('Pronounce');
+    expect(bare).not.toContain('How the author wants it read');
+    const text = narration({ style: 'Dry and slow.', hints: [RULE, CASE] });
+    expect(text).toContain('Dry and slow.');
     expect(text).toContain(RULE.note);
     expect(text).toContain('"Zorbday" is said "Thursday"');
   });

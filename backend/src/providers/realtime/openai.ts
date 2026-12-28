@@ -1,13 +1,13 @@
 import { createLogger } from '../../logger';
 import type { RealtimeCall, RealtimeControl, RealtimeEvent, RealtimeProvider, RealtimeSessionConfig, RealtimeUsage, TranscriptionUsage } from './types';
 
-const API = 'https://api.openai.com/v1/realtime';
+export const REALTIME_API = 'https://api.openai.com/v1/realtime';
 const log = createLogger('OpenAiRealtime');
 
 type Json = Record<string, unknown>;
 
 /** Node's built-in WebSocket (undici) takes request headers as a second argument; the DOM typing doesn't say so. */
-const NodeWebSocket = WebSocket as unknown as new (url: string, init: { headers: Record<string, string> }) => WebSocket;
+export const NodeWebSocket = WebSocket as unknown as new (url: string, init: { headers: Record<string, string> }) => WebSocket;
 
 function obj(v: unknown): Json {
   return typeof v === 'object' && v !== null ? (v as Json) : {};
@@ -19,7 +19,7 @@ function str(v: unknown): string {
   return typeof v === 'string' ? v : '';
 }
 
-function usageOf(raw: unknown): RealtimeUsage {
+export function usageOf(raw: unknown): RealtimeUsage {
   const u = obj(raw);
   const inD = obj(u.input_token_details);
   const cached = obj(inD.cached_tokens_details);
@@ -34,7 +34,7 @@ function usageOf(raw: unknown): RealtimeUsage {
   };
 }
 
-function transcriptionUsage(raw: unknown): TranscriptionUsage {
+export function transcriptionUsage(raw: unknown): TranscriptionUsage {
   const u = obj(raw);
   // Duration-billed models report seconds; token-billed ones report tokens.
   return { seconds: u.type === 'duration' ? num(u.seconds) : 0, inputTokens: num(u.input_tokens), outputTokens: num(u.output_tokens) };
@@ -119,7 +119,7 @@ class OpenAiControl implements RealtimeControl {
   async hangup(): Promise<void> {
     this.closed = true;
     try {
-      const res = await fetch(`${API}/calls/${this.callId}/hangup`, { method: 'POST', headers: { Authorization: `Bearer ${this.apiKey}` } });
+      const res = await fetch(`${REALTIME_API}/calls/${this.callId}/hangup`, { method: 'POST', headers: { Authorization: `Bearer ${this.apiKey}` } });
       if (!res.ok) log.warn({ status: res.status }, 'Hangup refused; closing the control channel only');
     } catch (err) {
       log.warn({ err }, 'Hangup failed; closing the control channel only');
@@ -162,13 +162,13 @@ export class OpenAiRealtimeProvider implements RealtimeProvider {
     const form = new FormData();
     form.set('sdp', offerSdp);
     form.set('session', JSON.stringify(session));
-    const res = await fetch(`${API}/calls`, { method: 'POST', headers: { Authorization: `Bearer ${this.apiKey}` }, body: form });
+    const res = await fetch(`${REALTIME_API}/calls`, { method: 'POST', headers: { Authorization: `Bearer ${this.apiKey}` }, body: form });
     const answerSdp = await res.text();
     if (!res.ok) throw new Error(`OpenAI refused the realtime call (${res.status}): ${answerSdp.slice(0, 300)}`);
     const callId = res.headers.get('location')?.split('/').pop();
     if (!callId) throw new Error('OpenAI started the realtime call but returned no call id.');
 
-    const ws = new NodeWebSocket(`${API}?call_id=${encodeURIComponent(callId)}`, { headers: { Authorization: `Bearer ${this.apiKey}` } });
+    const ws = new NodeWebSocket(`${REALTIME_API}?call_id=${encodeURIComponent(callId)}`, { headers: { Authorization: `Bearer ${this.apiKey}` } });
     await new Promise<void>((resolve, reject) => {
       ws.addEventListener('open', () => resolve(), { once: true });
       ws.addEventListener('error', () => reject(new Error('Could not attach to the realtime call.')), { once: true });

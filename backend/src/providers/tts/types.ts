@@ -1,3 +1,5 @@
+import type { RealtimeUsage } from '../realtime/types';
+
 export type TtsProviderId = 'elevenlabs' | 'openai';
 
 export interface TtsVoice {
@@ -19,6 +21,19 @@ export interface PronunciationHint {
   sayAs: string;
 }
 
+/** How to read, beside the text itself. A service that takes no instructions ignores `style`. */
+export interface NarrationGuide {
+  /** The author's reading style, in their words. */
+  style: string;
+  hints: PronunciationHint[];
+}
+
+/** One piece of speech as MP3, with the tokens it cost when the service bills by token. */
+export interface SpokenAudio {
+  audio: Uint8Array;
+  tokens?: RealtimeUsage;
+}
+
 /** One adapter per text-to-speech vendor. */
 export interface TtsProvider {
   readonly id: TtsProviderId;
@@ -27,7 +42,7 @@ export interface TtsProvider {
   readonly model: string;
   /** The default voice, used when a request names none. */
   readonly voice: string;
-  /** The most characters one request may carry; longer text is chunked. */
+  /** About how many characters to send at once; longer text goes in pieces. */
   readonly maxChars: number;
   /**
    * What pronunciation hints this service can use: 'notes' (every hint, general rules
@@ -36,5 +51,5 @@ export interface TtsProvider {
    */
   readonly pronunciation: 'notes' | 'cases' | 'none';
   listVoices(): Promise<TtsVoice[]>;
-  synthesize(text: string, voice: string, hints: PronunciationHint[]): Promise<Uint8Array>;
+  synthesize(text: string, voice: string, guide: NarrationGuide): Promise<SpokenAudio>;
 }

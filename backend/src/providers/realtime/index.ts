@@ -1,11 +1,11 @@
 import { env } from '../../env';
 import { isOpenAiHost } from '../llm/openaiCompatible';
+import { OPENAI_TRANSCRIBE_MODEL } from '../transcribe';
 import { OpenAiRealtimeProvider } from './openai';
 import type { RealtimeProvider } from './types';
 
 /** gpt-realtime-2.1 was OpenAI's recommended realtime model on 2026-12-01 (gpt-realtime is deprecated). */
 const OPENAI_REALTIME_MODEL = 'gpt-realtime-2.1';
-const OPENAI_TRANSCRIBE_MODEL = 'gpt-transcribe';
 const OPENAI_REALTIME_VOICE = 'marin';
 
 /**

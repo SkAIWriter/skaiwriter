@@ -15,7 +15,7 @@ vi.mock('../providers/tts', () => ({
     listVoices: async () => [],
     synthesize: async (text: string) => {
       fake.spoken.push(text);
-      return new Uint8Array([1]);
+      return { audio: new Uint8Array([1]) };
     },
   }),
 }));

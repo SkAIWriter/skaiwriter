@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { applyAudioOutput } from '../lib/audioOutput';
 
-/** The one player for made audio: at the author's speed, on the device they chose in the project settings. */
-export function AudioPlayer({ src, speed, autoPlay = false, className = 'w-full' }: { src: string; speed: number; autoPlay?: boolean; className?: string }) {
+/** The one player for made audio: at the author's speed, on the device they chose in the project settings. `from` jumps to a place, in seconds. */
+export function AudioPlayer({ src, speed, autoPlay = false, from, className = 'w-full' }: { src: string; speed: number; autoPlay?: boolean; from?: { at: number }; className?: string }) {
   const audio = useRef<HTMLAudioElement>(null);
   useEffect(() => {
     if (audio.current) audio.current.playbackRate = speed;
@@ -20,6 +20,12 @@ export function AudioPlayer({ src, speed, autoPlay = false, className = 'w-full'
       gone = true;
     };
   }, [src, autoPlay]);
+  // A new `from` plays from there, even the same place again.
+  useEffect(() => {
+    if (!audio.current || !from) return;
+    audio.current.currentTime = from.at;
+    audio.current.play().catch(() => undefined);
+  }, [from]);
   return (
     <audio
       key={src}

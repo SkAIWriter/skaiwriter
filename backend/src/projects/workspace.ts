@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { DEFAULT_ALERT_USD, DEFAULT_CAP_USD, type ProjectFields, type ProjectMeta, type WorkspaceNode } from '@skai/shared';
+import { DEFAULT_ALERT_USD, DEFAULT_CAP_USD, NarrationSettingsSchema, type ProjectFields, type ProjectMeta, type WorkspaceNode } from '@skai/shared';
 import { copyTree, joinPath, normalizePath, StoragePathError, type StorageService } from '../storage/types';
 import { AGENT_TEMPLATES } from '../agents/templates';
 import { agentPath, renderAgentFile } from '../agents/definitions';
@@ -94,6 +94,7 @@ export class Workspace {
       extraRequiredFields: {},
       budget: { alertUsd: DEFAULT_ALERT_USD, capUsd: DEFAULT_CAP_USD },
       notPublished: [],
+      narration: NarrationSettingsSchema.parse({}),
     };
     await store.writeMeta(meta);
     if (Object.keys(meta.fields).length) {

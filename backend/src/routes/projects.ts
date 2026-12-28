@@ -2,7 +2,7 @@ import { projectOverview } from '../projects/overview';
 import type { FastifyInstance } from 'fastify';
 import { projectLoader } from './projectLoader';
 import { z } from 'zod';
-import { MERGE_ACTIONS, MergeActionRequestSchema, MergeReviewPatchSchema, MergeParametersSchema, missingRequiredFields, ProjectFieldsSchema, RenameDraftRequestSchema, type MergeChangeText, type MergeEstimate, type MergeRecord, type ProjectOverview, type ProjectState } from '@skai/shared';
+import { MERGE_ACTIONS, MergeActionRequestSchema, MergeReviewPatchSchema, MergeParametersSchema, missingRequiredFields, NarrationSettingsSchema, ProjectFieldsSchema, RenameDraftRequestSchema, type MergeChangeText, type MergeEstimate, type MergeRecord, type ProjectOverview, type ProjectState } from '@skai/shared';
 import type { Workspace } from '../projects/workspace';
 import { readCanvasFile, saveCanvasFile, uploadText } from '../projects/canvas';
 import { setInPublication } from '../projects/publication';
@@ -23,6 +23,7 @@ const UploadBody = z.object({ filename: z.string().min(1), content: z.string(), 
 const FieldsBody = z.object({
   fields: ProjectFieldsSchema,
   budget: z.object({ alertUsd: z.number().nonnegative(), capUsd: z.number().nonnegative() }).optional(),
+  narration: NarrationSettingsSchema.optional(),
 });
 const PublicationBody = z.object({ path: z.string().min(1), included: z.boolean() });
 const DropBody = z.object({ dropped: z.boolean() });
@@ -48,10 +49,11 @@ export function registerProjectRoutes(app: FastifyInstance, workspace: Workspace
     const body = FieldsBody.parse(req.body);
     const meta = await s.readMeta();
     const fields = Object.fromEntries(Object.entries(body.fields).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v));
-    const authorRef = await s.recordAuthorInput('fields', 'project-fields', `${JSON.stringify({ fields, budget: body.budget }, null, 2)}\n`, 'json');
+    const authorRef = await s.recordAuthorInput('fields', 'project-fields', `${JSON.stringify({ fields, budget: body.budget, narration: body.narration }, null, 2)}\n`, 'json');
     const newFormat = fields.targetFormat && fields.targetFormat !== meta.fields.targetFormat ? fields.targetFormat : null;
     meta.fields = fields;
     if (body.budget) meta.budget = body.budget;
+    if (body.narration) meta.narration = { style: body.narration.style.trim(), chapterWord: body.narration.chapterWord.trim() };
     await s.writeMeta(meta);
     if (newFormat) researchFormatInBackground(s, newFormat, authorRef);
     return { meta, missingFields: missingRequiredFields(meta), researchingFormat: Boolean(newFormat) };

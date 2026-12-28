@@ -1,5 +1,5 @@
 {
-  "_note": "USD per million tokens, keyed provider/model; cacheRead and cacheWrite are what cached prompt tokens cost (Anthropic writes are 1.25x input for the 5-minute cache). Realtime models add audioInput/audioOutput/audioCacheRead (input/output/cacheRead are their text prices); transcription is perMinute. Searches are perCall, keyed provider/search; speech is perThousandChars. Edit when prices change; costs are recomputed from the trace on every read. Anything missing is shown as unpriced. Checked 2026-11-29.",
+  "_note": "USD per million tokens, keyed provider/model; cacheRead and cacheWrite are what cached prompt tokens cost (Anthropic writes are 1.25x input for the 5-minute cache). Realtime models add audioInput/audioOutput/audioCacheRead (input/output/cacheRead are their text prices); transcription is perMinute. Searches are perCall, keyed provider/search; speech is perThousandChars (for a realtime model that reads aloud, only the estimate shown first, measured on one chapter 2026-12-28; the trace prices its tokens). Edit when prices change; costs are recomputed from the trace on every read. Anything missing is shown as unpriced. Checked 2026-11-29.",
   "anthropic/claude-fable-5-2": {
     "input": 8,
     "output": 40,
@@ -84,7 +84,8 @@
     "cacheRead": 0.06,
     "audioInput": 10,
     "audioOutput": 20,
-    "audioCacheRead": 0.3
+    "audioCacheRead": 0.3,
+    "perThousandChars": 0.026
   },
   "openai/gpt-transcribe": {
     "perMinute": 0.0045

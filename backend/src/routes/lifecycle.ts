@@ -21,8 +21,8 @@ const PdfPathQuery = z.object({ path: z.string().regex(/^output\/v\d{4,}\/[^]*\.
 const BuildFileQuery = z.object({ round: z.coerce.number().int().positive().optional(), download: z.coerce.boolean().default(false) });
 const VersionParam = z.coerce.number().int().positive();
 const AuthorshipBody = z.object({ version: VersionParam.optional() });
-const SpeechBody = z.object({ text: z.string().min(1), voice: z.string().min(1).max(100).optional() });
-const SpeakBody = SpeechBody.extend({ confirmed: z.literal(true), name: z.string().max(200).optional() });
+const SpeechBody = z.object({ text: z.string().min(1), voice: z.string().min(1).max(100).optional(), name: z.string().max(200).optional() });
+const SpeakBody = SpeechBody.extend({ confirmed: z.literal(true) });
 const AudioQuery = z.object({ path: z.string().min(1) });
 const VoiceBody = z.object({ voice: z.string().min(1).max(100).optional() });
 const DeriveBody = z.object({ kind: z.string().trim().min(1), instructions: z.string().default(''), confirmed: z.literal(true) });
@@ -104,7 +104,7 @@ export function registerLifecycleRoutes(app: FastifyInstance, workspace: Workspa
   /* The whole book as one audio file, read in the background. */
   app.post<P>('/api/projects/:pid/speech/book/estimate', async (req) => {
     const s = await store(req.params.pid);
-    return estimateSpeech(s, (await bookText(s)).chapters, VoiceBody.parse(req.body ?? {}).voice);
+    return estimateSpeech(s, (await bookText(s)).chapters, VoiceBody.parse(req.body ?? {}));
   });
   app.post<P>('/api/projects/:pid/speech/book', async (req) =>
     startBookAudio(await store(req.params.pid), VoiceBody.extend({ confirmed: z.literal(true) }).parse(req.body).voice),
@@ -122,7 +122,7 @@ export function registerLifecycleRoutes(app: FastifyInstance, workspace: Workspa
 
   app.post<P>('/api/projects/:pid/speech/estimate', async (req) => {
     const body = SpeechBody.parse(req.body);
-    return estimateSpeech(await store(req.params.pid), body.text, body.voice);
+    return estimateSpeech(await store(req.params.pid), body.text, body);
   });
 
   app.post<P>('/api/projects/:pid/speech', async (req, reply) => {

@@ -1,17 +1,27 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
-/** Run `fn` over `items`, at most `limit` at a time, keeping the results in order. */
+/**
+ * Run `fn` over `items`, at most `limit` at a time, keeping the results in order. After a failure
+ * nothing new starts, and the failure is thrown once what was already running has ended: work must
+ * not go on, and be paid for, behind a job that says it stopped.
+ */
 export async function mapLimit<T, R>(items: readonly T[], limit: number, fn: (item: T, index: number) => Promise<R>): Promise<R[]> {
   const results = new Array<R>(items.length);
+  const failures: unknown[] = [];
   let next = 0;
   await Promise.all(
     Array.from({ length: Math.min(limit, items.length) }, async () => {
-      while (next < items.length) {
+      while (next < items.length && !failures.length) {
         const i = next++;
-        results[i] = await fn(items[i] as T, i);
+        try {
+          results[i] = await fn(items[i] as T, i);
+        } catch (err) {
+          failures.push(err);
+        }
       }
     }),
   );
+  if (failures.length) throw failures[0];
   return results;
 }
 

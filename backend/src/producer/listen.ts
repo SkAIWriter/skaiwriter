@@ -12,7 +12,8 @@ import { ProviderNotConfiguredError } from '../providers/llm/types';
 import { realtimeProvider, type RealtimeControl, type RealtimeEvent, type RealtimeProvider, type RealtimeTool } from '../providers/realtime';
 import { costSummary, newTraceId, recordRealtime, recordTranscription } from '../trace/tracer';
 import { loadPrices, priceFor, realtimeUsd, transcriptionUsd } from '../trace/prices';
-import { estimateSpeech, speakableText } from './speech';
+import { estimateSpeech } from './speech';
+import { speakableText } from './speechText';
 
 /**
  * Listen and edit (spec §10.1): narration reads one draft file a passage at a time
@@ -103,7 +104,7 @@ export async function estimateListen(store: ProjectStore, path: string, voice?: 
     path,
     version: file.version,
     passages: passages.length,
-    narration: await estimateSpeech(store, passages, voice),
+    narration: await estimateSpeech(store, passages, { voice }),
     conversationUsdPerMinute: perMinute,
     model: `${provider.id}/${provider.model}`,
     defaultLimitUsd: DEFAULT_LIMIT_USD,

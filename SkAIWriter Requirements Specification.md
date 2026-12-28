@@ -588,6 +588,18 @@ A draft document of an older version that is still in the current one, by name, 
 - Applying puts them into the current document as **unsaved text**, as if typed there. The older document is not changed.
 - Opening the current document and adding the edit as an intent stays the author's step.
 
+### 10.11 Reading aloud
+
+*Added 2026-12-28 (A.25).*
+
+- Text is read in short pieces of whole paragraphs. A piece never runs across a scene break or a chapter. A paragraph with no letter or digit in it (such as ⁂) is a scene break: a 2-second pause, not words. Chapters of a whole-book reading are 3 seconds apart.
+- **Every piece is checked.** It is transcribed by a separate service and compared with the text. If words are missing, added or clearly different, it is read again, up to three times, and the closest reading is kept. Places that still differ are listed beside the player, with a time to click. Words that only sound alike are not reported, because transcribing makes such mistakes itself.
+- The check needs an OpenAI key. Without one, or when transcription fails, the reading is kept and the author is told that it was not checked.
+- Each piece is kept, so an edit pays only for the pieces it changed. The estimate shows what is still to be made, including the check.
+- A pronunciation note for one name is applied by writing the name the way it is said in what is sent to the voice; the draft never changes. General notes go as instructions.
+- The project settings hold the reading style, in the author's words, and the word said before a chapter's heading ("Chapter" by default, so "# One" is read "Chapter One"). The word is used only for files whose name starts with it.
+- OpenAI's voice is a realtime model, because OpenAI ends its speech models on 2027-01-06. ElevenLabs is used instead when it has a key; it takes no reading style.
+
 ## 11. Tracing and cost
 
 Every API call a project makes is recorded in its trace folder in OpenTelemetry (OTEL) format, alongside a running estimate of the AI cost incurred on the project.
@@ -1009,3 +1021,11 @@ This appendix reproduces everything the author wrote during the design conversat
 ### A.24 Taking text from an older version
 
 > if I open an document from an old version and that doc is still in the current tip version, i want an option to revoew the diffs and apply them. I still have to open the current version and save the changes as an intent.
+
+### A.25 Reading aloud that keeps every sentence
+
+*Context: 2026-12-28. The author heard sentences missing from audio. The speech model was found to drop them while reporting success, and its maker was about to end it. After hearing how others do it and what each service costs, and after a one-chapter test, the author agreed to a realtime voice with every piece checked.*
+
+> does the whole book read aloud work incrementally? I think it is dropping sentences sometimes. does it introduce chapters or pause between sections? does it have any instructions to the agent about reading style? hwo to pronounce things?
+
+> for for $30... so no way to keep the cost down with gpt-realtime?

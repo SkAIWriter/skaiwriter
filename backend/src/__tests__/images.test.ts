@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { blocksOf, differsOnlyInImages, encodeProjectId, imageLine, imagesIn, insertAfterBlocks, withoutImages, type ChangeSet, type MergeEstimate, type MergeRecord, type ImageChoice, type ImageRecord, type ImageStudio } from '@skai/shared';
 import { buildServer } from '../server';
 import { addIntents } from '../changesets/service';
-import { speakableText } from '../producer/speech';
+import { speakableText } from '../producer/speechText';
 import { pictureSize } from '../build/html';
 import { costSummary } from '../trace/tracer';
 import { ALL_FIELDS, FakeProvider, ONE_ROUND, tempWorkspace, waitForMerge } from './helpers';

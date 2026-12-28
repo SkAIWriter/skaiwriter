@@ -39,6 +39,15 @@ export type ProjectFields = z.infer<typeof ProjectFieldsSchema>;
 export const DEFAULT_ALERT_USD = 100;
 export const DEFAULT_CAP_USD = 250;
 
+/** How read-aloud reads this project; the author's own words (spec §10.11). */
+export const NarrationSettingsSchema = z.object({
+  /** Follows the voice's fixed orders to read exactly what is written. Empty gives no style. */
+  style: z.string().max(4000).default('Natural, warm and unhurried. Pause at paragraph breaks.'),
+  /** Said before the heading of a file named after it: "Chapter" makes "# One" in chapter-01.md "Chapter One". Empty says headings as written. */
+  chapterWord: z.string().max(40).default('Chapter'),
+});
+export type NarrationSettings = z.infer<typeof NarrationSettingsSchema>;
+
 export const ProjectMetaSchema = z.object({
   createdAt: z.string(),
   fields: ProjectFieldsSchema,
@@ -52,6 +61,7 @@ export const ProjectMetaSchema = z.object({
     .default({ alertUsd: DEFAULT_ALERT_USD, capUsd: DEFAULT_CAP_USD }),
   /** Draft files the author excluded from publication, by name within the draft folder, so the choice outlives a version. */
   notPublished: z.array(z.string()).default([]),
+  narration: NarrationSettingsSchema.default(NarrationSettingsSchema.parse({})),
   /** The project this one was cloned from, if any. */
   clonedFrom: z.string().optional(),
 });
@@ -498,10 +508,32 @@ export interface SpeechVoices {
   voices: { id: string; name: string }[];
 }
 
+/** A place where what the voice seems to have said still differs from the text, after it was read again. */
+export interface SpeechDoubt {
+  /** Where the piece holding it starts in the audio, in seconds. */
+  at: number;
+  /** A few words of the text either side, so the author can find it. */
+  before: string;
+  wrote: string;
+  after: string;
+  /** What was heard in its place; empty when the words seem to be missing. */
+  heard: string;
+}
+
+/** What comparing made audio with its text found. */
+export interface SpeechCheck {
+  pieces: number;
+  /** Pieces that could be compared; fewer than `pieces` when transcription failed or has no key. */
+  checked: number;
+  doubts: SpeechDoubt[];
+}
+
 export interface SpeechEstimate {
   /** Which voice service will read it, e.g. "OpenAI". */
   provider: string;
   characters: number;
+  /** Characters in the pieces not made yet: what `usd` pays for. */
+  remaining: number;
   /** Null when the price table has no entry for the speech model. */
   usd: number | null;
   /** The author's pronunciation notes this voice service will follow. */
@@ -509,6 +541,10 @@ export interface SpeechEstimate {
   /** Notes it can't follow: general rules, for a service that only takes term-by-term cases. */
   pronunciationIgnored: number;
   cached: boolean;
+  /** Whether each piece is compared with its text as it is made. */
+  checks: boolean;
+  /** For audio already made: what the comparison found. */
+  check: SpeechCheck | null;
   exceedsCap: boolean;
 }
 

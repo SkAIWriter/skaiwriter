@@ -39,6 +39,7 @@ import type {
   PdfBuildsState,
   PdfProfile,
   RegressionRun,
+  NarrationSettings,
   SpeechEstimate,
   SpeechVoices,
   ViewpointAnswer,
@@ -112,8 +113,8 @@ export const api = {
     request<{ path: string; pid: string }>('POST', '/api/workspace/projects', { parent, fields }),
 
   project: (pid: string) => request<ProjectState>('GET', p(pid)),
-  saveFields: (pid: string, fields: ProjectFields, budget: { alertUsd: number; capUsd: number }) =>
-    request<{ meta: ProjectMeta; missingFields: MissingField[] }>('PUT', `${p(pid)}/fields`, { fields, budget }),
+  saveFields: (pid: string, fields: ProjectFields, budget: { alertUsd: number; capUsd: number }, narration: NarrationSettings) =>
+    request<{ meta: ProjectMeta; missingFields: MissingField[] }>('PUT', `${p(pid)}/fields`, { fields, budget, narration }),
   setInPublication: (pid: string, path: string, included: boolean) => request<{ ok: true }>('PUT', `${p(pid)}/publication`, { path, included }),
   renameDraft: (pid: string, body: RenameDraftRequest) => request<{ version: number }>('POST', `${p(pid)}/draft/rename`, body),
   tree: (pid: string) => request<ProjectFileNode[]>('GET', `${p(pid)}/tree`),
@@ -168,7 +169,7 @@ export const api = {
   cancelJob: (pid: string, id: string) => request<BackgroundJob>('POST', `${p(pid)}/jobs/${id}/cancel`),
 
   speechVoices: () => request<SpeechVoices>('GET', '/api/speech/voices'),
-  estimateSpeech: (pid: string, text: string, voice?: string) => request<SpeechEstimate>('POST', `${p(pid)}/speech/estimate`, { text, voice }),
+  estimateSpeech: (pid: string, text: string, voice?: string, name?: string) => request<SpeechEstimate>('POST', `${p(pid)}/speech/estimate`, { text, voice, name }),
   estimateBookAudio: (pid: string, voice?: string) => request<SpeechEstimate>('POST', `${p(pid)}/speech/book/estimate`, { voice }),
   startBookAudio: (pid: string, voice?: string) => request<BackgroundJob>('POST', `${p(pid)}/speech/book`, { voice, confirmed: true }),
   bookAudio: (pid: string) => request<BackgroundJob | null>('GET', `${p(pid)}/speech/book`),

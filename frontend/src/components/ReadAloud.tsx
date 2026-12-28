@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, Headphones, Volume2 } from 'lucide-react';
-import type { SpeechEstimate } from '@skai/shared';
+import type { SpeechCheck, SpeechEstimate } from '@skai/shared';
 import { api } from '../api/client';
 import { AudioPlayer } from './AudioPlayer';
 import { JobDetails } from './Jobs';
@@ -115,7 +115,57 @@ export function VoicePicker({ choice, disabled, onChange }: { choice: ReturnType
 
 export function costText(e: SpeechEstimate): string {
   if (e.cached) return 'free (already made)';
-  return e.usd === null ? 'unpriced (add its price to config/prices.json)' : `about ${usd(e.usd)}`;
+  if (e.usd === null) return 'unpriced (add its price to config/prices.json)';
+  if (!e.remaining) return 'free (every piece is already made)';
+  return e.remaining < e.characters ? `about ${usd(e.usd)} for the ${e.remaining.toLocaleString()} not made yet` : `about ${usd(e.usd)}`;
+}
+
+/** The price on a button, when there is one to pay. */
+function priceTag(e: SpeechEstimate | undefined): string {
+  return e && !e.cached && e.usd ? ` (about ${usd(e.usd)})` : '';
+}
+
+/** Says that each piece is compared with the text, or why it can't be. */
+function checkText(e: SpeechEstimate): string {
+  return e.checks ? ' Each piece is checked against your text, and read again if words are missing or changed.' : ' Without an OpenAI key, it can’t be checked for missing words.';
+}
+
+function clock(seconds: number): string {
+  const [h, m, s] = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, String(Math.floor(seconds % 60)).padStart(2, '0')];
+  return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
+}
+
+/** What comparing the audio with the text found: the places that still differ, each a click from being heard. */
+export function CheckResult({ check, onListen }: { check: SpeechCheck; onListen: (at: number) => void }) {
+  const unchecked = check.pieces - check.checked;
+  const n = check.doubts.length;
+  return (
+    <div className="mt-3 text-sm">
+      <p className="text-muted">
+        {!check.checked
+          ? 'This audio was not checked against your text.'
+          : n
+            ? `${n} place${n === 1 ? '' : 's'} may not match your text, even after reading again. Click a time to listen from just before it.`
+            : 'Checked against your text: no missing or changed words found.'}
+        {check.checked > 0 && unchecked > 0 && ` ${unchecked} of ${check.pieces} pieces could not be checked.`}
+      </p>
+      {n > 0 && (
+        <ul className="mt-2 max-h-56 space-y-2 overflow-y-auto">
+          {check.doubts.map((d, i) => (
+            <li key={i} className="flex gap-2">
+              <button type="button" onClick={() => onListen(d.at)} className="shrink-0 text-accent hover:underline">
+                {clock(d.at)}
+              </button>
+              <span>
+                {d.before} <mark className="rounded bg-warn/20 px-0.5 text-ink">{d.wrote || '…'}</mark> {d.after}
+                <span className="block text-xs text-muted">{d.heard ? `Heard: “${d.heard}”` : 'Seems to be missing'}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
 }
 
 /** Pronunciation notes are kept by the Producer from chat; say which ones this voice will follow. */
@@ -135,16 +185,21 @@ function ReadAloudDialog({ pid, text, name, onClose }: { pid: string; text: stri
   const [speed, chooseSpeed] = useRememberedSpeed();
 
   const estimate = useQuery({
-    queryKey: ['speech-estimate', pid, voice, text.length, text.slice(0, 64)],
-    queryFn: () => api.estimateSpeech(pid, text, voice),
+    queryKey: ['speech-estimate', pid, voice, name, text.length, text.slice(0, 64)],
+    queryFn: () => api.estimateSpeech(pid, text, voice, name),
     enabled: Boolean(voice),
     gcTime: 0,
   });
   const [audioUrl, setAudioUrl] = useState<{ url: string; voice: string } | null>(null);
   const speak = useMutation({
     mutationFn: (v: string) => api.speak(pid, text, v, name).then((blob) => ({ blob, voice: v })),
-    onSuccess: ({ blob, voice: v }) => setAudioUrl({ url: URL.createObjectURL(blob), voice: v }),
+    onSuccess: ({ blob, voice: v }) => {
+      setAudioUrl({ url: URL.createObjectURL(blob), voice: v });
+      // Now that it is made, the estimate says what its check found.
+      void estimate.refetch();
+    },
   });
+  const [from, setFrom] = useState<{ at: number }>();
 
   useEffect(() => {
     if (!audioUrl) return undefined;
@@ -182,7 +237,7 @@ function ReadAloudDialog({ pid, text, name, onClose }: { pid: string; text: stri
           <Button onClick={onClose}>{audioUrl ? 'Close' : 'Cancel'}</Button>
           {!audioUrl && (
             <Button variant="primary" disabled={!e || !voice || e.exceedsCap || speak.isPending} onClick={() => voice && speak.mutate(voice)}>
-              {speak.isPending ? 'Making audio…' : `Play${e && !e.cached && e.usd !== null ? ` (about ${usd(e.usd)})` : ''}`}
+              {speak.isPending ? 'Making and checking audio…' : `Play${priceTag(e)}`}
             </Button>
           )}
         </>
@@ -196,11 +251,12 @@ function ReadAloudDialog({ pid, text, name, onClose }: { pid: string; text: stri
       {e && !audioUrl && (
         <p className="mt-3 text-sm text-muted">
           {e.characters.toLocaleString()} characters: {cost}. Speed is free to change; a new
-          voice makes new audio.{pronunciationText(e)}
+          voice makes new audio.{checkText(e)}{pronunciationText(e)}
         </p>
       )}
       {!audioUrl && <CapWarning show={e?.exceedsCap} />}
-      {audioUrl && <AudioPlayer src={audioUrl.url} speed={speed} autoPlay className="mt-3 w-full" />}
+      {audioUrl && <AudioPlayer src={audioUrl.url} speed={speed} autoPlay from={from} className="mt-3 w-full" />}
+      {audioUrl && e?.check && <CheckResult check={e.check} onListen={(at) => setFrom({ at })} />}
     </Dialog>
   );
 }
@@ -221,7 +277,8 @@ export function BookAudioDialog({ pid, onClose }: { pid: string; onClose: () => 
     refetchInterval: (q) => (q.state.data?.status === 'running' ? 3000 : false),
   });
   const estimate = useQuery({
-    queryKey: ['book-estimate', pid, voice],
+    // Asked again when the reading ends: then it says what the check found.
+    queryKey: ['book-estimate', pid, voice, job.data?.status],
     queryFn: () => api.estimateBookAudio(pid, voice),
     enabled: Boolean(voice),
     gcTime: 0,
@@ -233,6 +290,8 @@ export function BookAudioDialog({ pid, onClose }: { pid: string; onClose: () => 
       await qc.invalidateQueries({ queryKey: ['jobs', pid] });
     },
   });
+
+  const [from, setFrom] = useState<{ at: number }>();
 
   const j = job.data;
   const e = estimate.data;
@@ -253,7 +312,7 @@ export function BookAudioDialog({ pid, onClose }: { pid: string; onClose: () => 
           <Button onClick={onClose}>Close</Button>
           {!running && (
             <Button variant="primary" disabled={!e || !voice || e.exceedsCap || start.isPending} onClick={() => start.mutate()}>
-              {`${url ? 'Make it again' : 'Make the audio'}${e && !e.cached && e.usd !== null ? ` (about ${usd(e.usd)})` : ''}`}
+              {`${url ? 'Make it again' : 'Make the audio'}${priceTag(e)}`}
             </Button>
           )}
         </>
@@ -267,7 +326,7 @@ export function BookAudioDialog({ pid, onClose }: { pid: string; onClose: () => 
       {e && !running && (
         <p className="mt-3 text-sm text-muted">
           Every chapter of the latest version, in order: {e.characters.toLocaleString()} characters, {costText(e)}. It takes a while; you can close this and
-          come back. Pieces already made are never paid for twice.{pronunciationText(e)}
+          come back. Pieces already made are never paid for twice.{checkText(e)}{pronunciationText(e)}
         </p>
       )}
       <CapWarning show={!running && e?.exceedsCap} />
@@ -278,7 +337,8 @@ export function BookAudioDialog({ pid, onClose }: { pid: string; onClose: () => 
       )}
       {j?.status === 'cancelled' && <p className="mt-3 text-sm text-muted">You cancelled it. Make it again to finish; the parts already made are kept.</p>}
       {j?.status === 'failed' && <p className="mt-3 text-sm text-danger">It stopped: {j.error}. Make it again to finish; the parts already made are kept.</p>}
-      {url && <AudioPlayer src={url} speed={speed} className="mt-3 w-full" />}
+      {url && <AudioPlayer src={url} speed={speed} from={from} className="mt-3 w-full" />}
+      {url && e?.check && <CheckResult check={e.check} onListen={(at) => setFrom({ at })} />}
     </Dialog>
   );
 }

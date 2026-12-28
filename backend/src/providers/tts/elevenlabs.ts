@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { PronunciationHint, TtsProvider, TtsVoice } from './types';
+import type { NarrationGuide, PronunciationHint, SpokenAudio, TtsProvider, TtsVoice } from './types';
 
 /** ElevenLabs text-to-speech: https://api.elevenlabs.io/v1/text-to-speech/{voice_id} */
 const API = 'https://api.elevenlabs.io/v1';
@@ -58,13 +58,13 @@ export class ElevenLabsProvider implements TtsProvider {
     return made;
   }
 
-  async synthesize(text: string, voice: string, hints: PronunciationHint[]): Promise<Uint8Array> {
+  async synthesize(text: string, voice: string, { hints }: NarrationGuide): Promise<SpokenAudio> {
     const dictionary = await this.dictionaryFor(hints);
     const res = await this.request(`/text-to-speech/${encodeURIComponent(voice)}`, {
       method: 'POST',
       headers: { Accept: 'audio/mpeg' },
       body: JSON.stringify({ text, model_id: this.model, ...(dictionary ? { pronunciation_dictionary_locators: [dictionary] } : {}) }),
     });
-    return new Uint8Array(await res.arrayBuffer());
+    return { audio: new Uint8Array(await res.arrayBuffer()) };
   }
 }

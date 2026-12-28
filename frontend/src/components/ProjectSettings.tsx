@@ -21,6 +21,7 @@ export function ProjectSettings({ pid, project, onClose }: { pid: string; projec
   const [alsoTitle, setAlsoTitle] = useState(!workingTitle || workingTitle === current);
   const [alertUsd, setAlert] = useState(String(project.meta.budget.alertUsd));
   const [capUsd, setCap] = useState(String(project.meta.budget.capUsd));
+  const [narration, setNarration] = useState(project.meta.narration);
   const alertN = Number(alertUsd);
   const capN = Number(capUsd);
   const renamed = name.trim() !== '' && name.trim() !== current;
@@ -29,7 +30,7 @@ export function ProjectSettings({ pid, project, onClose }: { pid: string; projec
 
   const save = useMutation({
     mutationFn: async () => {
-      await api.saveFields(pid, fields, { alertUsd: alertN, capUsd: capN });
+      await api.saveFields(pid, fields, { alertUsd: alertN, capUsd: capN }, narration);
       // Last, because the project's address changes with its name.
       return renamed ? api.rename(pid, name, alsoTitle && titleWouldChange) : null;
     },
@@ -76,6 +77,28 @@ export function ProjectSettings({ pid, project, onClose }: { pid: string; projec
         <TextField label="Alert at (USD)" value={alertUsd} onChange={setAlert} />
         <TextField label="Hard cap (USD)" value={capUsd} onChange={setCap} />
       </div>
+
+      <h3 className="mb-2 mt-6 text-sm font-semibold">Reading aloud</h3>
+      <p className="mb-3 text-xs text-muted">
+        How the voice reads this project. Changing the style makes new audio for everything. For names and words, tell the Producer how to say them.
+      </p>
+      <label className="block">
+        <span className="mb-1 block text-xs font-medium text-muted">Reading style</span>
+        <textarea
+          value={narration.style}
+          onChange={(e) => setNarration({ ...narration, style: e.target.value })}
+          rows={3}
+          maxLength={4000}
+          className="w-full rounded-md border border-line bg-bg px-2 py-1.5 text-sm outline-none focus:border-accent"
+        />
+      </label>
+      <p className="mb-3 mt-1 text-xs text-muted">In your own words. ElevenLabs voices can’t follow it.</p>
+      <TextField
+        label="Say before a chapter’s heading"
+        value={narration.chapterWord}
+        onChange={(chapterWord) => setNarration({ ...narration, chapterWord })}
+        hint="“Chapter” reads the heading “One” as “Chapter One”, in files whose name starts with that word. Leave it empty to read headings as they are."
+      />
 
       <h3 className="mb-2 mt-6 text-sm font-semibold">Sound</h3>
       <p className="mb-3 text-xs text-muted">For read-aloud, and Listen & edit. Kept in this browser as soon as you choose, for all your projects.</p>
