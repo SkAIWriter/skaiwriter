@@ -1,5 +1,5 @@
-import { imagesIn, versionName, type ChangeSet, type FileChange, type Intent, type MergeAnswer, type MergeDecision, type MergeExclusion, type MergeKind, type MergeReview, type Proposal, type RejectedChange } from '@skai/shared';
-import { passagesOf, rebuild, unitsOf } from './passages';
+import { passagesOf, rebuild, imagesIn, versionName, type ChangeSet, type FileChange, type Intent, type MergeAnswer, type MergeDecision, type MergeExclusion, type MergeKind, type MergeReview, type Proposal, type RejectedChange } from '@skai/shared';
+import { unitsOf } from './passages';
 import { DRAFT_PREFIX, makeIntent, type NewIntent } from './service';
 
 /** A file's name as the author knows it: chapter-03.md, characters/mara.md. */

@@ -580,6 +580,14 @@ The author can review one file by ear, talking back as they listen. This is for 
 - **A request to bring sauce's chapter numbers up to date** is left for the next full merge, unless the author unticks it.
 - It is refused while a merge is in progress, for a name that is taken or that can't be a file name, and when a newer version was saved meanwhile.
 
+### 10.10 Taking text from an older version
+
+A draft document of an older version that is still in the current one, by name, can be compared with it (2026-12-28, A.24). The comparison is between the older document, with any unsaved typing in it, and the current one, with any edit that is waiting or unsaved.
+
+- The author ticks the differences they want. Nothing is ticked at first. Those that come from typing never added as an intent are marked, and can be ticked together.
+- Applying puts them into the current document as **unsaved text**, as if typed there. The older document is not changed.
+- Opening the current document and adding the edit as an intent stays the author's step.
+
 ## 11. Tracing and cost
 
 Every API call a project makes is recorded in its trace folder in OpenTelemetry (OTEL) format, alongside a running estimate of the AI cost incurred on the project.
@@ -997,3 +1005,7 @@ This appendix reproduces everything the author wrote during the design conversat
 *Context: 2026-12-28, after a rewritten chapter opening that was typed but never added as an intent stayed behind on the old version.*
 
 > before a merge starts list the chapters with unsaved edits and give me a chance to accept them as intents for the merge
+
+### A.24 Taking text from an older version
+
+> if I open an document from an old version and that doc is still in the current tip version, i want an option to revoew the diffs and apply them. I still have to open the current version and save the changes as an intent.

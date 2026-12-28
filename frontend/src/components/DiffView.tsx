@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { diffLines, diffWordsWithSpace } from 'diff';
 import Markdown from 'react-markdown';
+import type { MergePassage } from '@skai/shared';
 import { StoryMarkdown } from './Pictures';
 
 /** Unchanged runs longer than this many lines fold, keeping a little context either side. */
@@ -53,6 +54,31 @@ function Same({ text }: { text: string }) {
 /** One changed passage as highlighted markup, word by word. */
 export function DiffPassage({ before, after }: { before: string; after: string }) {
   return <Parts parts={useMemo(() => diffWordsWithSpace(before, after), [before, after])} />;
+}
+
+/** How much of the unchanged text either side shows with a passage. */
+const CONTEXT_CHARS = 400;
+
+/** The passage at `at`, marked up, with the unchanged text around it. */
+export function PassageInContext({ passages, at, context = CONTEXT_CHARS }: { passages: MergePassage[]; at: number; context?: number }) {
+  const passage = passages[at];
+  if (passage?.kind !== 'change') return null;
+  const same = (p: MergePassage | undefined) => (p?.kind === 'same' ? p.text : '');
+  const lead = same(passages[at - 1]);
+  const tail = same(passages[at + 1]);
+  return (
+    <div className="whitespace-pre-wrap break-words font-serif text-[15px] leading-relaxed">
+      <span className="text-muted">
+        {lead.length > context && '…'}
+        {lead.slice(-context)}
+      </span>
+      <DiffPassage before={passage.before} after={passage.after} />
+      <span className="text-muted">
+        {tail.slice(0, context)}
+        {tail.length > context && '…'}
+      </span>
+    </div>
+  );
 }
 
 function Parts({ parts }: { parts: { value: string; added?: boolean; removed?: boolean }[] }) {

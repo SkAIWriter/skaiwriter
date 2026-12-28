@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { passagesOf, rebuild } from '../changesets/passages';
+import { passagesOf, rebuild } from '@skai/shared';
 
 const cases: [string, string, string][] = [
   ['an edit among paragraphs', 'One.\n\nTwo.\n\nThree.\n', 'One.\n\nTwo, changed.\n\nThree.\n\nFour.\n'],

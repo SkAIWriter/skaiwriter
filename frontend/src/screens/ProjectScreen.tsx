@@ -15,7 +15,7 @@ import { PublishMenu, SaveMenu } from '../components/ProjectActions';
 import { AgentsPanel } from '../components/AgentsPanel';
 import { JobsMenu } from '../components/Jobs';
 import { GitHubDialog, GitHubFlag, useNewerOnOpen } from '../components/GitHub';
-import { draftFolder, useUnsavedPaths } from '../lib/drafts';
+import { currentPathOf, draftFolder, useUnsavedPaths } from '../lib/drafts';
 import { useMergeSaved, useRefreshOnChange } from '../lib/followChanges';
 import { RenameFiles } from '../components/RenameFiles';
 import { ViewpointDialog } from '../components/ViewpointDialog';
@@ -85,6 +85,7 @@ export function ProjectScreen() {
   );
 
   const unsavedPaths = useUnsavedPaths(pid);
+  const inCurrent = currentPathOf(view, project.data?.latestVersion ?? 0);
   const [chatOpen, setChatOpen] = useRememberedFlag('skai:chat-open', true);
   const [chatWidth, setChatWidth] = useRememberedNumber('skai:chat-width', CHAT_WIDTH);
   const [chatPrefill, setChatPrefill] = useState<ChatPrefill | null>(null);
@@ -205,7 +206,7 @@ export function ProjectScreen() {
               onAskProducer={askProducer}
             />
           )}
-          {!view.startsWith('::') && <FileEditor pid={pid} path={view} onOpenMerge={() => setView(MERGE_VIEW)} />}
+          {!view.startsWith('::') && <FileEditor pid={pid} path={view} current={inCurrent && tree.data && findNode(tree.data, inCurrent) ? inCurrent : null} onOpenMerge={() => setView(MERGE_VIEW)} onOpenFile={openFile} />}
         </main>
         {chatOpen ? (
           <>

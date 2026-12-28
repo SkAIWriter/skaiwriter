@@ -1,6 +1,7 @@
+import { passagesOf } from '@skai/shared';
 import { diffWordsWithSpace } from 'diff';
 import type { FileChange, LearnedPatterns, MergeReview, Proposal, ReplacePattern } from '@skai/shared';
-import { passagesOf, unitsOf } from './passages';
+import { unitsOf } from './passages';
 
 /**
  * Patterns the author teaches while reviewing a merge (spec §10.4): the exact replacements a change

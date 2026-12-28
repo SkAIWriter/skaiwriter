@@ -603,3 +603,4 @@ export * from './cover.js';
 export * from './merge.js';
 export * from './draftNames.js';
 export * from './words.js';
+export * from './passages.js';

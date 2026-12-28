@@ -1,4 +1,4 @@
-import { hasRounds, MergeParametersSchema, type ChangeSet, type MergeChange, type MergeChangeText, type MergeParameters, type MergeRecord, type MergeSummary } from '@skai/shared';
+import { passagesOf, hasRounds, MergeParametersSchema, type ChangeSet, type MergeChange, type MergeChangeText, type MergeParameters, type MergeRecord, type MergeSummary } from '@skai/shared';
 import { MERGE_PARAMETERS } from '../projects/folders';
 import { runningJob } from '../projects/jobs';
 import type { ProjectStore } from '../projects/projectStore';
@@ -6,7 +6,7 @@ import { costSummary } from '../trace/tracer';
 import { asIsIntents } from './asIs';
 import { mergeReport } from './mergeReport';
 import { actionsIn } from './mergeMoves';
-import { passagesOf, unitsOf } from './passages';
+import { unitsOf } from './passages';
 import { patternsIn } from './patterns';
 import { ChangeSetError, DEFAULT_PARAMETERS, mergeFacts, mergeStateOf, readPending, reviewIdOf, waitingIntents } from './service';
 import { decisionsOf, nameOf, reviewOutcome } from './review';

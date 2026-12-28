@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, X } from 'lucide-react';
-import { versionName, type LearnedPatterns, type MergeAnswer, type MergeChange, type MergeDecision, type MergePassage, type MergeRecord, type MergeReview, type MergeReviewPatch, type MergeReviewState, type MergeVerdict, type ReplacePattern } from '@skai/shared';
-import { DiffPassage, DiffView } from '../DiffView';
+import { versionName, type LearnedPatterns, type MergeAnswer, type MergeChange, type MergeDecision, type MergeRecord, type MergeReview, type MergeReviewPatch, type MergeReviewState, type MergeVerdict, type ReplacePattern } from '@skai/shared';
+import { DiffView, PassageInContext } from '../DiffView';
 import { Badge, Button, CapWarning, ErrorNote, usd } from '../ui';
 import { ChangeDialog } from './ChangeDialog';
 import type { MergeClient } from './mergeClient';
@@ -376,9 +376,6 @@ function Files({ units, answers, current, onGo }: { units: Unit[]; answers: Reco
   );
 }
 
-/** How much of the unchanged text either side of a passage is shown with it. */
-const CONTEXT_CHARS = 400;
-
 const useChangeText = (pid: string, mergeId: string, path: string, client: MergeClient) => useQuery({ queryKey: ['merge-change', pid, mergeId, path], queryFn: () => client.change(path) });
 
 /** How many of a change's replacements are listed beside the box; the diff above shows them all. */
@@ -453,22 +450,7 @@ function UnitText({ pid, mergeId, unit, client }: { pid: string; mergeId: string
   const i = passages.findIndex((p) => p.kind === 'change' && unit.id === `${unit.change.path}#${p.n}`);
   const passage = passages[i];
   if (passage?.kind !== 'change') return <DiffView before={change.before} after={change.after} pid={pid} />;
-  const same = (p: MergePassage | undefined) => (p?.kind === 'same' ? p.text : '');
-  const lead = same(passages[i - 1]);
-  const tail = same(passages[i + 1]);
-  return (
-    <div className="whitespace-pre-wrap break-words font-serif text-[15px] leading-relaxed">
-      <span className="text-muted">
-        {lead.length > CONTEXT_CHARS && '…'}
-        {lead.slice(-CONTEXT_CHARS)}
-      </span>
-      <DiffPassage before={passage.before} after={passage.after} />
-      <span className="text-muted">
-        {tail.slice(0, CONTEXT_CHARS)}
-        {tail.length > CONTEXT_CHARS && '…'}
-      </span>
-    </div>
-  );
+  return <PassageInContext passages={passages} at={i} />;
 }
 
 /* ------------------------------------------------------------------ */

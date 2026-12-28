@@ -10,8 +10,9 @@ import { AudioPlayer } from './AudioPlayer';
 import { ReadAloud, SpeedPicker, useRememberedSpeed } from './ReadAloud';
 import { ListenEdit } from './ListenEdit';
 import { PictureDialog, StoryMarkdown, usePictureThumbnails } from './Pictures';
-import { ImageIcon } from 'lucide-react';
-import { imageLine, type CanvasFile } from '@skai/shared';
+import { GitCompare, ImageIcon } from 'lucide-react';
+import { imageLine, versionName, type CanvasFile } from '@skai/shared';
+import { BringForward } from './BringForward';
 
 const MODE_TEXT = {
   intent: 'Saving adds this edit as an intent. The file changes when you accept a merge.',
@@ -31,7 +32,20 @@ const DRAFT_FILE = /^output\/v(\d{4,})\/draft\/.+\.(md|txt)$/;
 const ATTEMPT_PATH = /^assistant\/images\/([a-z0-9-]+)\/a(\d+)\.(png|jpg|webp)$/;
 const VERSION_PICTURE = /^output\/v(\d{4,})\/images\/([a-z0-9-]+)\.(png|jpg|webp)$/;
 
-export function FileEditor({ pid, path, onOpenMerge }: { pid: string; path: string; onOpenMerge: () => void }) {
+interface EditorProps {
+  pid: string;
+  path: string;
+  /** For a document of an older version: the same document in the current one, when it is still there. */
+  current: string | null;
+  onOpenMerge: () => void;
+  onOpenFile: (path: string) => void;
+}
+
+/** The version a draft file belongs to, e.g. v0016. */
+const versionOf = (path: string) => versionName(Number(DRAFT_FILE.exec(path)?.[1] ?? 0));
+
+export function FileEditor(props: EditorProps) {
+  const { pid, path } = props;
   const pdf = PDF_PATH.exec(path);
   if (pdf) {
     return (
@@ -57,7 +71,7 @@ export function FileEditor({ pid, path, onOpenMerge }: { pid: string; path: stri
       </div>
     );
   }
-  return <TextFileEditor pid={pid} path={path} onOpenMerge={onOpenMerge} />;
+  return <TextFileEditor {...props} />;
 }
 
 /** Saved read-aloud audio plays here; it costs nothing to replay. */
@@ -82,7 +96,8 @@ function AudioFileView({ pid, path }: { pid: string; path: string }) {
   );
 }
 
-function TextFileEditor({ pid, path, onOpenMerge }: { pid: string; path: string; onOpenMerge: () => void }) {
+function TextFileEditor({ pid, path, current, onOpenMerge, onOpenFile }: EditorProps) {
+  const [comparing, setComparing] = useState(false);
   const qc = useQueryClient();
   const file = useQuery({ queryKey: ['file', pid, path], queryFn: () => api.file(pid, path) });
   // Unsaved text survives moving to another file: it is kept per file until saved or reverted.
@@ -106,6 +121,7 @@ function TextFileEditor({ pid, path, onOpenMerge }: { pid: string; path: string;
     setTextState(readUnsaved(pid, path));
     setAdded(false);
     setReading(null);
+    setComparing(false);
   }, [pid, path]);
 
   const base = file.data ? (file.data.pendingEdit ?? file.data.content) : '';
@@ -191,6 +207,11 @@ function TextFileEditor({ pid, path, onOpenMerge }: { pid: string; path: string;
               })}
             </div>
           )}
+          {current && (
+            <Button size="sm" title={`See how this differs from ${versionOf(current)}, and take what you want into it`} onClick={() => setComparing(true)}>
+              <GitCompare size={14} /> Compare with {versionOf(current)}
+            </Button>
+          )}
           {/\.(md|txt)$/.test(path) && <ReadAloud pid={pid} text={value} name={path.split('/').pop()} />}
           {DRAFT_FILE.test(path) && <ListenEdit pid={pid} path={path} onOpenMerge={onOpenMerge} />}
           {DRAFT_FILE.test(path) && mode === 'intent' && (
@@ -245,6 +266,7 @@ function TextFileEditor({ pid, path, onOpenMerge }: { pid: string; path: string;
         />
         )}
       </div>
+      {comparing && current && <BringForward pid={pid} from={versionOf(path)} saved={file.data.content} text={value} to={versionOf(current)} current={current} onClose={() => setComparing(false)} onOpenFile={onOpenFile} />}
       {picture && <PictureDialog pid={pid} id={picture.id} onClose={() => setPicture(null)} onPlace={picture.id ? undefined : place} />}
     </div>
   );

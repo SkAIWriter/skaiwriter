@@ -4,6 +4,12 @@ import { versionName } from '@skai/shared';
 /** Where a version's draft files are. */
 export const draftFolder = (version: number) => `output/${versionName(version)}/draft`;
 
+/** Where a document of an older version would be in the current one, by its name; null for any other file. */
+export function currentPathOf(path: string, latestVersion: number): string | null {
+  const m = /^output\/v(\d{4,})\/draft\/(.+\.(?:md|txt))$/.exec(path);
+  return m && Number(m[1]) < latestVersion ? `${draftFolder(latestVersion)}/${m[2]}` : null;
+}
+
 /**
  * Unsaved editor text, kept per project and file in this browser, so moving to another
  * file (or reloading) never loses typing. It is a per-viewer convenience: the server
