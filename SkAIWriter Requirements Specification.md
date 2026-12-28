@@ -332,7 +332,7 @@ The top level offers two choices, Config or Choose project. Inside a project, th
 | Config ("AI keys", the key icon at the top right of every screen) | Entry of API keys. Other settings will be added later. |
 | Choose project | A project folder tree, with the options to add a folder or add a project. |
 | New project | A dialog asking for a few key fields, starting with target format. All may be left blank (section 3). |
-| Project home, where a project opens | From the top: the work's numbers (words, chapters, unmerged changes, spend); **Review and merge changes**, only when a merge exists or intents wait, saying which; **Ready to publish**, only when there is a version. With none of these, instructions to chat with the Producer to get started. Its account of the merge is the merge record's (section 10.4), so it never disagrees with the merge page. |
+| Project home, where a project opens | From the top: the work's numbers (words in publication, chapters, unmerged changes, spend); **Review and merge changes**, only when a merge exists or intents wait, saying which; **Ready to publish**, only when there is a version. With none of these, instructions to chat with the Producer to get started. Its account of the merge is the merge record's (section 10.4), so it never disagrees with the merge page. |
 | Project view: canvas (left) | The file tree for this project. The author can navigate to any file and view or edit it. Edits are tracked until the commit merge. |
 | Project view: chat (right) | Conversation with the Producer, through which the author can do everything in this document. Chat also tracks edits until the commit merge. |
 
@@ -565,6 +565,7 @@ The author can review one file by ear, talking back as they listen. This is for 
 - **Excluded files are left out of everything made for readers**: PDFs, the ebook, the whole-book audio, derivatives and the draft in the zip. The agents still read them in chat and merges.
 - **Every Publish option first lists them** ("The following files are excluded from publication:"), and the author continues or cancels.
 - **A PDF or audiobook made before the choice changed is out of date.** It isn't put in the zip or shown as ready until it is made again.
+- **The home page counts only the included files**, in its words and its chapters.
 - The authorship report still covers every file: it is the record of the whole version, written once when it is saved.
 
 ### 10.9 Renaming draft files

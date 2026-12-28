@@ -4,13 +4,13 @@ import { latestBuilds } from '../build/pdfBuild';
 import { coverSummary } from '../build/cover';
 import { ebookInfo } from '../build/ebook';
 import { bookAudioFile } from '../producer/speech';
-import { readDraft } from './content';
 import { VERSION_IMAGES, versionDir } from './folders';
+import { readPublished } from './publication';
 import type { ProjectStore } from './projectStore';
 
-/** What the project's home page shows beside the merge record: the draft's size, and which outputs exist for the latest version. */
+/** What the project's home page shows beside the merge record: the size of the published draft, and which outputs exist for the latest version. */
 export async function projectOverview(store: ProjectStore): Promise<ProjectOverview> {
-  const draft = await readDraft(store);
+  const draft = await readPublished(store);
   const texts = Object.values(draft.files);
   const pictures = draft.version ? (await store.listFiles(joinPath(versionDir(draft.version), VERSION_IMAGES)).catch(() => [])).length : 0;
 

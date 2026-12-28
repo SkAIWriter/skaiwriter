@@ -59,7 +59,7 @@ export function ProjectHome({
       </header>
 
       <section className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Words" value={o ? o.words.toLocaleString() : '…'} note={fields.targetLength ? `Target: ${fields.targetLength}` : undefined} />
+        <Stat label="Words in publication" value={o ? o.words.toLocaleString() : '…'} note={fields.targetLength ? `Target: ${fields.targetLength}` : undefined} />
         <Stat label="Chapters" value={o ? String(o.chapters) : '…'} note={o && o.pictures > 0 ? `${o.pictures} picture${o.pictures === 1 ? '' : 's'}` : undefined} />
         <Stat label="Unmerged changes" value={String(inMerge + waiting)} note={inMerge ? `${inMerge} in the merge${waiting ? `, ${waiting} for the next` : ''}` : undefined} />
         <Stat label="Spent on AI" value={usd(cost.totalUsd)} note={`of a ${usd(cost.capUsd)} cap`}>

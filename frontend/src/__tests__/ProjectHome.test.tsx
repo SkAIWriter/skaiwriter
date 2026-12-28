@@ -88,7 +88,7 @@ describe('the project home page', () => {
   it('says to chat with the Producer when there is nothing to merge or publish', () => {
     show(NOT_MERGING, 0);
     expect(screen.getByText('Chat with the Producer to get started')).toBeTruthy();
-    expect(screen.getByText('Words')).toBeTruthy();
+    expect(screen.getByText('Words in publication')).toBeTruthy();
     expect(mergeButtons()).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: 'Open the Producer' }));
     expect(openChat).toHaveBeenCalledOnce();

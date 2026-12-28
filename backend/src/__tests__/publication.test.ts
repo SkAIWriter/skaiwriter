@@ -75,7 +75,9 @@ describe('what is included in publication', () => {
     const kinds = async () => unzip((await publishZip(store)).data).map((f) => f.name.split('.').at(-1)).filter((x) => x === 'pdf' || x === 'mp3');
     expect(await kinds()).toEqual(['pdf', 'mp3']);
 
+    expect(await projectOverview(store)).toMatchObject({ chapters: 2, words: 9 });
     await setInPublication(store, notes(1), false);
+    expect(await projectOverview(store)).toMatchObject({ chapters: 1, words: 5 });
     expect((await latestBuilds(store)).outdated).toEqual([profile.slug]);
     expect(await kinds()).toEqual([]);
     expect((await projectOverview(store)).outputs).toMatchObject({ pdfs: [], pdfsOutdated: true, audio: false });

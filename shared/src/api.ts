@@ -577,8 +577,9 @@ export interface GitHubProjectStatus {
 /** The project's home page: where the work stands, what has been made, what it cost (the cost itself is on ProjectState). */
 export interface ProjectOverview {
   version: number;
+  /** Files of the latest draft that are included in publication. */
   chapters: number;
-  /** Words in the latest draft, counted with wordCount. */
+  /** Words in those files, counted with wordCount. */
   words: number;
   /** Pictures in the latest version. */
   pictures: number;
