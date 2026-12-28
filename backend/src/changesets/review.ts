@@ -204,6 +204,7 @@ export function reviewOutcome(proposal: Proposal, review: MergeReview, baseVersi
   const rejections = units.flatMap((id) => (review.changes[id]?.accept === false ? [review.changes[id]?.reason ?? ''] : []));
   const rejected = rejections.length;
   const redone = rejections.filter(redoFor(kind)).length;
+  const taught = units.filter((id) => review.changes[id]?.learned).length;
   const unseen = units.filter((id) => !review.changes[id]).length;
   const asks = decided(proposal, review).length;
   const skipped = decisionsOf(proposal).filter((d) => !review.decisions[d.id]).length;
@@ -211,6 +212,7 @@ export function reviewOutcome(proposal: Proposal, review: MergeReview, baseVersi
   const held = proposal.fileChanges.some((c) => whole.has(c.path) && holdsSauceBack(c, proposal)) ? proposal.sauceFromDraft.filter((p) => !whole.has(p)).length : 0;
   return [
     `${units.length - rejected} of ${n(units.length, 'change')} ${units.length - rejected === 1 ? 'goes' : 'go'} into ${versionName(baseVersion + 1)}${unseen ? `, ${unseen === units.length ? 'none of them looked at yet' : `including ${unseen} you haven't looked at`}` : ''}.`,
+    ...(taught ? [`${n(taught, 'change was', 'changes were')} answered by the patterns you taught.`] : []),
     ...(rejected > redone ? [`${n(rejected - redone, 'rejected change')} ${rejected - redone === 1 ? 'keeps' : 'keep'} the text of ${versionName(baseVersion)}.`] : []),
     ...(redone ? [`${n(redone, 'rejected change')} ${redone === 1 ? 'goes' : 'go'} back into your intents, with your reasons.`] : []),
     ...(held ? [`${n(held, 'sauce file')} written from a chapter you rejected ${held === 1 ? 'is' : 'are'} held back too; an intent brings sauce up to date in the next merge.`] : []),

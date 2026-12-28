@@ -7,6 +7,7 @@ import { asIsIntents } from './asIs';
 import { mergeReport } from './mergeReport';
 import { actionsIn } from './mergeMoves';
 import { passagesOf, unitsOf } from './passages';
+import { patternsIn } from './patterns';
 import { ChangeSetError, DEFAULT_PARAMETERS, mergeFacts, mergeStateOf, readPending, reviewIdOf, waitingIntents } from './service';
 import { decisionsOf, nameOf, reviewOutcome } from './review';
 
@@ -114,5 +115,5 @@ export async function mergeChangeText(store: ProjectStore, path: string): Promis
   const proposal = (await readPending(store))?.proposal;
   const change = proposal?.fileChanges.find((c) => c.path === path);
   if (!proposal || !change) throw new ChangeSetError(`The merge has no change to ${path}`);
-  return { change, passages: passagesOf(change), ensemble: proposal.ensembles.find((e) => e.path === path) ?? null };
+  return { change, passages: passagesOf(change), patterns: patternsIn(change), ensemble: proposal.ensembles.find((e) => e.path === path) ?? null };
 }

@@ -474,7 +474,7 @@ The author can review one file by ear, talking back as they listen. This is for 
 
 - The summary gives what changed (chapters, sauce files, pictures), how many decisions are left for the author, the cost, the rounds and time, and any problems it met and got past.
 - **Review and accept** has three steps. Every choice is saved as it is made, so the author can leave and come back. Nothing in the project changes until the end.
-  1. **Changes**, one diff at a time, each accepted or rejected, with an optional reason. A changed chapter is decided passage by passage; sauce, and a new or removed chapter, as a whole file. The author can accept everything still open, the rest of a file, or all sauce, at once. **A rejected change goes back into the intents** (in a squash, only with a reason), with the reason and a note in front: the author decided to exclude this change from the last merge.
+  1. **Changes**, one diff at a time, each accepted or rejected, with an optional reason. A changed chapter is decided passage by passage; sauce, and a new or removed chapter, as a whole file. The author can accept everything still open, the rest of a file, or all sauce, at once. **"Learn this pattern"** (2026-12-28, A.22), ticked with an answer, teaches the review that change's exact replacements (such as two spaces for one): every open change made only of accepted patterns is accepted, and one made only of rejected patterns is rejected. Any other mix comes to the author. A pattern taught both ways is in neither list, and what it had answered comes back. Matching is exact text; it lasts for the one review, and each pattern can be taken back. **A rejected change goes back into the intents** (in a squash, only with a reason), with the reason and a note in front: the author decided to exclude this change from the last merge.
   2. **Decisions**: everything the agents left open, from whichever agent, in one list without repeats. For each, the author does what is suggested, leaves it, or tells the Producer what to do. **What they ask for becomes an intent for the next merge.**
   3. **Save**: what saving will do, in plain words, then vNNNN.
 - What the author did not look at is accepted, and a decision they skipped is left as it is; the last step says how many of each.
@@ -984,3 +984,9 @@ This appendix reproduces everything the author wrote during the design conversat
 > The squash should me a nearly mechanical operation that makes my edits official checks a few things. If it has producer-level changes, those would likely be a full merge, right? How about we only allow multiple rounds on full merges? then the simpler merges would result in either file changes that I approve or intent candidates for a full merge that I also approve.
 
 > comparing to v0016 is not a problem. I'm fine with reviewing all the changes, mine and proofers. just make sure I have an "accept all" option. [...] (1) squash can do wording changes but the final simplest form of merge cannot (2) no producer ideas except in full merges (3) no save without review.
+
+### A.22 Learning a pattern in the review
+
+*Context: 2026-12-28, reviewing 302 changes of which half were only double spaces made single.*
+
+> fixing in code is overfit to this issue. How about you give me an option to "learn this pattern". it looks at the exact replace patterns on the current diff. if I tick the box and hit "accept" it auto-checks all subsequent diff pages and if all the changes match one of the accepted patterns, it auto-accepts. Same for "reject". If a page contains both accept and reject patterns, the page surfaces for review. If the same pattern would be in "accept" and "reject" lists, it is removed from both.

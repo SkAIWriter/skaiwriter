@@ -117,8 +117,8 @@ export type MergeGuidance = z.infer<typeof MergeGuidanceSchema>;
 
 /* What the author decides while reviewing a finished merge (spec §10.4). */
 
-/** On one change (a `MergeChange.units` id). `reason` is the author's, and may be empty. */
-export const MergeVerdictSchema = z.object({ accept: z.boolean(), reason: z.string() });
+/** On one change (a `MergeChange.units` id). `reason` is the author's, and may be empty. `learned`: answered by the patterns they taught, not one by one. */
+export const MergeVerdictSchema = z.object({ accept: z.boolean(), reason: z.string(), learned: z.boolean().optional() });
 export type MergeVerdict = z.infer<typeof MergeVerdictSchema>;
 
 /** On one open decision: do what is suggested, leave it as it is, or do what the author says in `text`. */
@@ -126,10 +126,18 @@ export const DECISION_CHOICES = ['suggested', 'leave', 'tell'] as const;
 export const MergeAnswerSchema = z.object({ choice: z.enum(DECISION_CHOICES), text: z.string() });
 export type MergeAnswer = z.infer<typeof MergeAnswerSchema>;
 
+/** One exact replacement a change makes, e.g. two spaces for one. Either side can be empty: text only added, or only removed. */
+export const ReplacePatternSchema = z.object({ before: z.string(), after: z.string() });
+export type ReplacePattern = z.infer<typeof ReplacePatternSchema>;
+/** The replacements the author taught this review to accept and to reject. None is in both. */
+export const LearnedPatternsSchema = z.object({ accept: z.array(ReplacePatternSchema), reject: z.array(ReplacePatternSchema) });
+export type LearnedPatterns = z.infer<typeof LearnedPatternsSchema>;
+
 /** The review so far, by id. It is saved as the author goes, so they can leave and come back. */
 export const MergeReviewSchema = z.object({
   changes: z.record(z.string(), MergeVerdictSchema).default({}),
   decisions: z.record(z.string(), MergeAnswerSchema).default({}),
+  learned: LearnedPatternsSchema.optional(),
 });
 export type MergeReview = z.infer<typeof MergeReviewSchema>;
 
@@ -138,6 +146,10 @@ export const MergeReviewPatchSchema = z.object({
   mergeId: z.string(),
   changes: z.record(z.string(), MergeVerdictSchema.nullable()).optional(),
   decisions: z.record(z.string(), MergeAnswerSchema.nullable()).optional(),
+  /** Learn the patterns of the changes answered here, and answer every open change made only of learned ones. */
+  learn: z.boolean().optional(),
+  /** Take back one learned pattern, and the answers that rested on it. */
+  forget: ReplacePatternSchema.optional(),
 });
 export type MergeReviewPatch = z.infer<typeof MergeReviewPatchSchema>;
 
@@ -313,6 +325,8 @@ export type MergePassage = { kind: 'same'; text: string } | { kind: 'change'; n:
 export interface MergeChangeText {
   change: FileChange;
   passages: MergePassage[];
+  /** Each unit's exact replacements, which the author can teach the review. Empty for a new or removed file. */
+  patterns: Record<string, ReplacePattern[]>;
   ensemble: EnsembleReport | null;
 }
 

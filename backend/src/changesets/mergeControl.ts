@@ -22,6 +22,7 @@ import { asIsIntents } from './asIs';
 import { forgetPlan, runRound } from './merge';
 import { estimateMerge } from './mergeEstimate';
 import { move } from './mergeMoves';
+import { applyLearned, forget, learn, patternsIn } from './patterns';
 import { mergeRecord, savedParameters } from './mergeRecord';
 import { unitsOf } from './passages';
 import { decisionsOf, exclusionsOf, nameOf, reviewText } from './review';
@@ -249,8 +250,15 @@ export async function saveReview(store: ProjectStore, patch: MergeReviewPatch): 
       if (a?.choice === 'tell' && !a.text.trim()) throw new ChangeSetError('Say what the Producer should do.');
       if (a?.choice === 'suggested' && !open.find((d) => d.id === id)?.suggestion) throw new ChangeSetError('Nothing was suggested for this, so say what to do.');
     }
-    keep(c.merge.review.changes, patch.changes, new Set(c.proposal.fileChanges.flatMap(unitsOf)));
-    keep(c.merge.review.decisions, patch.decisions, new Set(open.map((d) => d.id)));
+    const { review } = c.merge;
+    keep(review.changes, patch.changes, new Set(c.proposal.fileChanges.flatMap(unitsOf)));
+    keep(review.decisions, patch.decisions, new Set(open.map((d) => d.id)));
+    if (patch.learn) {
+      const patterns = Object.assign({}, ...c.proposal.fileChanges.map(patternsIn)) as ReturnType<typeof patternsIn>;
+      for (const [id, v] of Object.entries(patch.changes ?? {})) if (v) review.learned = learn(review.learned, patterns[id] ?? [], v.accept);
+    }
+    if (patch.forget) review.learned = forget(review.learned, patch.forget);
+    if (patch.learn || patch.forget) applyLearned(c.proposal, review);
   });
   return mergeRecord(store, cs);
 }

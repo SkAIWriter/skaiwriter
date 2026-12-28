@@ -1006,6 +1006,24 @@ describe('merge your changes (spec §10.4)', () => {
     expect((await changeSet()).intents.map((i) => i.summary)).toEqual(['chapter-02.md: Use the door in both.']);
   });
 
+  it('answers the rest of the review by the patterns the author teaches it, and saves what they come to', async () => {
+    const { app, pid, store, act, record, review } = await setup();
+    await store.writeVersion(1, { 'draft/chapter-01.md': 'One.  Two.\n\nRed.\n', 'draft/chapter-02.md': 'Three.  Four.\n\nFive.  Red.\n' });
+    await app.inject({ method: 'PUT', url: `/api/projects/${pid}/file`, payload: { path: 'output/v0001/draft/chapter-01.md', content: 'One. Two.\n\nRed.\n' } });
+    await app.inject({ method: 'PUT', url: `/api/projects/${pid}/file`, payload: { path: 'output/v0001/draft/chapter-02.md', content: 'Three. Four.\n\nFive. Blue.\n' } });
+    use({ proofreader_proofread: () => ({ files: [], suggestions: [], notes: '' }) });
+    await act({ action: 'start', parameters: { ...ONE_ROUND, kind: 'squash' } });
+    const [first, same, mixed] = (await record()).changes.flatMap((c) => c.units) as [string, string, string];
+    const res = await review({ changes: { [first]: { accept: false, reason: '' } }, learn: true });
+    const { answers, outcome } = res.json<MergeRecord>().review ?? {};
+    expect(answers?.changes).toEqual({ [first]: { accept: false, reason: '' }, [same]: { accept: false, reason: '', learned: true } });
+    expect(outcome?.join(' ')).toContain('1 change was answered by the patterns you taught.');
+    await review({ changes: { [mixed]: { accept: true, reason: '' } } });
+    await act({ action: 'accept' });
+    expect(await store.read('output/v0002/draft/chapter-01.md')).toBe('One.  Two.\n\nRed.\n');
+    expect(await store.read('output/v0002/draft/chapter-02.md')).toBe('Three.  Four.\n\nFive. Blue.\n');
+  });
+
   it('saves the author’s edits as they are, with no agent, and leaves what needs one waiting', async () => {
     const { app, pid, store, chat, act, record, changeSet } = await setup();
     await store.writeVersion(1, { 'draft/chapter-01.md': 'Jane said hi.\n', 'draft/chapter-02.md': 'Roger left teh room.\n' });

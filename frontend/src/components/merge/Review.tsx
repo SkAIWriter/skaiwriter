@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, X } from 'lucide-react';
-import { versionName, type MergeAnswer, type MergeChange, type MergeDecision, type MergePassage, type MergeRecord, type MergeReview, type MergeReviewPatch, type MergeReviewState, type MergeVerdict } from '@skai/shared';
+import { versionName, type LearnedPatterns, type MergeAnswer, type MergeChange, type MergeDecision, type MergePassage, type MergeRecord, type MergeReview, type MergeReviewPatch, type MergeReviewState, type MergeVerdict, type ReplacePattern } from '@skai/shared';
 import { DiffPassage, DiffView } from '../DiffView';
 import { Badge, Button, CapWarning, ErrorNote, usd } from '../ui';
 import { ChangeDialog } from './ChangeDialog';
@@ -82,22 +82,27 @@ export function Review({
   const [error, setError] = useState<unknown>(null);
   // One save at a time, in the order the author clicked.
   const queue = useRef<Promise<unknown>>(Promise.resolve());
-  const save = (patch: Omit<MergeReviewPatch, 'mergeId'>) => {
+  /** Resolves with every answer as the engine has it, which can be more than was sent: a learned pattern answers other changes too. */
+  const save = (patch: Omit<MergeReviewPatch, 'mergeId'>): Promise<MergeReview | null> => {
     setMine((m) => ({ changes: { ...m.changes, ...patch.changes }, decisions: { ...m.decisions, ...patch.decisions } }));
     setSaving((n) => n + 1);
     setError(null);
-    queue.current = queue.current.then(async () => {
+    const saved = queue.current.then(async () => {
       try {
-        await client.review({ mergeId: review.mergeId, ...patch });
+        const now = await client.review({ mergeId: review.mergeId, ...patch });
         await onChanged();
+        return now.review?.answers ?? null;
       } catch (err) {
         // Show only what is really saved.
         setMine({ changes: {}, decisions: {} });
         setError(err);
+        return null;
       } finally {
         setSaving((n) => n - 1);
       }
     });
+    queue.current = saved;
+    return saved;
   };
 
   const units = record.changes.flatMap((change) => change.units.map((id): Unit => ({ id, change })));
@@ -135,9 +140,9 @@ export function Review({
       </div>
       <ErrorNote error={error} />
       {step === 'changes' && (
-        <Changes pid={pid} mergeId={review.mergeId} units={units} answers={answers.changes} words={words} from={versionName(record.latestVersion)} client={client} onDecide={(changes) => save({ changes })} onDone={() => setStep(review.decisions.length ? 'decisions' : 'save')} onOpenFile={onOpenFile} />
+        <Changes pid={pid} mergeId={review.mergeId} units={units} answers={answers.changes} words={words} from={versionName(record.latestVersion)} client={client} learned={review.answers.learned} onDecide={(changes, learn) => save({ changes, ...(learn ? { learn } : {}) })} onForget={(forget) => void save({ forget })} onDone={() => setStep(review.decisions.length ? 'decisions' : 'save')} onOpenFile={onOpenFile} />
       )}
-      {step === 'decisions' && <Decisions decisions={review.decisions} answers={answers.decisions} words={words} onAnswer={(id, a) => save({ decisions: { [id]: a } })} onDone={() => setStep('save')} />}
+      {step === 'decisions' && <Decisions decisions={review.decisions} answers={answers.decisions} words={words} onAnswer={(id, a) => void save({ decisions: { [id]: a } })} onDone={() => setStep('save')} />}
       {step === 'save' && <Save outcome={review.outcome} next={next} client={client} waiting={saving > 0} busy={busy} onAccept={onAccept} />}
     </section>
   );
@@ -155,7 +160,9 @@ function Changes({
   words,
   from,
   client,
+  learned,
   onDecide,
+  onForget,
   onDone,
   onOpenFile,
 }: {
@@ -167,7 +174,9 @@ function Changes({
   /** The version the changes are compared with. */
   from: string;
   client: MergeClient;
-  onDecide: (changes: Record<string, MergeVerdict | null>) => void;
+  learned: LearnedPatterns | undefined;
+  onDecide: (changes: Record<string, MergeVerdict | null>, learn: boolean) => Promise<MergeReview | null>;
+  onForget: (pattern: ReplacePattern) => void;
   onDone: () => void;
   onOpenFile: (path: string) => void;
 }) {
@@ -175,6 +184,10 @@ function Changes({
   const [at, setAt] = useState(Math.max(0, firstOpen));
   const [rejecting, setRejecting] = useState<string | null>(null);
   const [whole, setWhole] = useState(false);
+  const [learning, setLearning] = useState(false);
+  /** What the last lesson answered, and while it is being worked out. */
+  const [lesson, setLesson] = useState<string | null>(null);
+  const [teaching, setTeaching] = useState(false);
   // Each change starts at its top, not where the last one was scrolled to.
   const top = useRef<HTMLDivElement>(null);
   const shown = useRef(at);
@@ -189,21 +202,47 @@ function Changes({
   const verdict = answers[unit.id];
   const go = (i: number) => {
     setRejecting(null);
+    setLearning(false);
     setAt(i);
   };
   /** Decide these, then show the next change still open; after the last one, move on. */
-  const decide = (ids: string[], v: MergeVerdict) => {
-    onDecide(Object.fromEntries(ids.map((id) => [id, v])));
-    const open = (i: number) => !answers[units[i]?.id ?? ''] && !ids.includes(units[i]?.id ?? '');
+  const decide = async (ids: string[], v: MergeVerdict, learn = false) => {
+    const saved = onDecide(Object.fromEntries(ids.map((id) => [id, v])), learn);
+    let now = answers;
+    setLesson(null);
+    if (learn) {
+      // The engine says what else the patterns answer, and so which change to show next.
+      setTeaching(true);
+      const all = (await saved)?.changes;
+      setTeaching(false);
+      if (!all) return;
+      const more = Object.keys(all).filter((id) => all[id]?.learned && !answers[id]);
+      const back = Object.keys(answers).filter((id) => answers[id]?.learned && !all[id]).length;
+      const count = (n: number) => `${n} more change${n === 1 ? '' : 's'}`;
+      const [yes, no] = [more.filter((id) => all[id]?.accept).length, more.filter((id) => !all[id]?.accept).length];
+      setLesson(
+        [
+          'Learned.',
+          ...(yes ? [`${count(yes)} matched and ${yes === 1 ? 'was' : 'were'} accepted.`] : []),
+          ...(no ? [`${count(no)} matched and ${no === 1 ? 'was' : 'were'} rejected.`] : []),
+          ...(back ? [`${back} answered earlier ${back === 1 ? 'comes' : 'come'} back to you, since a pattern was both accepted and rejected.`] : []),
+          ...(!yes && !no && !back ? ['No other open change matches yet.'] : []),
+        ].join(' '),
+      );
+      now = all;
+    }
+    const open = (i: number) => !now[units[i]?.id ?? ''] && !ids.includes(units[i]?.id ?? '');
     const order = [...units.keys()].map((i) => (at + 1 + i) % units.length);
     const nextOpen = order.find(open);
     if (nextOpen === undefined) onDone();
     else go(nextOpen);
   };
   const accept = { accept: true, reason: '' };
+  const taught = learned ? learned.accept.length + learned.reject.length : 0;
   const openIn = (match: (u: Unit) => boolean) => units.filter((u) => match(u) && !answers[u.id]).map((u) => u.id);
   const restOfFile = openIn((u) => u.change.path === change.path);
   const allSauce = openIn((u) => u.change.kind === 'sauce');
+  // These answer changes the author hasn't looked at, so they never teach: they wait while the box is ticked.
   const allOpen = openIn(() => true);
   const inFile = change.units.indexOf(unit.id) + 1;
 
@@ -212,13 +251,20 @@ function Changes({
     <div className="space-y-3 [overflow-anchor:none]">
       {allOpen.length > 1 && (
         <div className="flex justify-end">
-          <Button onClick={() => decide(allOpen, accept)} title="Accepts every change you haven't answered yet. Ones you rejected stay rejected, and you can still go back and change any.">
+          <Button disabled={learning || teaching} onClick={() => void decide(allOpen, accept)} title="Accepts every change you haven't answered yet. Ones you rejected stay rejected, and you can still go back and change any.">
             <Check size={15} /> Accept all{allOpen.length < units.length ? ' the rest' : ''} ({allOpen.length})
           </Button>
         </div>
       )}
+      {learned && taught > 0 && <Learned learned={learned} count={taught} onForget={onForget} />}
       <Files units={units} answers={answers} current={change.path} onGo={(path) => go(Math.max(0, units.findIndex((u) => u.change.path === path)))} />
       <div ref={top} className="scroll-mt-4 rounded-lg border border-line bg-surface px-4 pt-4">
+        {/* Inside the card: the page scrolls to its top, and above it this would be out of sight. */}
+        {lesson && (
+          <p role="status" className="mb-3 rounded-md bg-sunken px-3 py-2 text-sm">
+            {lesson}
+          </p>
+        )}
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="flex-1 font-semibold">
             {change.name}
@@ -250,20 +296,20 @@ function Changes({
               />
               <div className="flex justify-end gap-2">
                 <Button onClick={() => setRejecting(null)}>Back</Button>
-                <Button variant="danger" onClick={() => decide([unit.id], { accept: false, reason: rejecting.trim() })}>
+                <Button variant="danger" disabled={teaching} onClick={() => void decide([unit.id], { accept: false, reason: rejecting.trim() }, learning)}>
                   Reject this change
                 </Button>
               </div>
             </div>
           ) : (
             <div className="flex flex-wrap items-center gap-2">
-              <Button variant="primary" onClick={() => decide([unit.id], accept)}>
+              <Button variant="primary" disabled={teaching} onClick={() => void decide([unit.id], accept, learning)}>
                 <Check size={15} /> Accept
               </Button>
               <Button onClick={() => setRejecting(verdict?.reason ?? '')}>
                 <X size={15} /> Reject…
               </Button>
-              {verdict && <Badge tone={verdict.accept ? 'ok' : 'danger'}>{verdict.accept ? 'accepted' : 'rejected'}</Badge>}
+              {verdict && <Badge tone={verdict.accept ? 'ok' : 'danger'}>{verdict.accept ? 'accepted' : 'rejected'}{verdict.learned && ' by a pattern'}</Badge>}
               <span className="flex-1" />
               <Button size="sm" variant="ghost" onClick={() => setWhole(true)}>
                 See the whole file
@@ -279,17 +325,18 @@ function Changes({
               </Button>
             </div>
           )}
+          <Learn pid={pid} mergeId={mergeId} unit={unit} client={client} checked={learning} onChange={setLearning} />
           {verdict && !verdict.accept && verdict.reason && rejecting === null && <p className="mt-2 text-sm text-muted">Your reason: {verdict.reason}</p>}
         </div>
       </div>
       <div className="flex flex-wrap justify-end gap-2">
         {restOfFile.length > 1 && (
-          <Button size="sm" onClick={() => decide(restOfFile, accept)}>
+          <Button size="sm" disabled={learning || teaching} onClick={() => void decide(restOfFile, accept)}>
             Accept the rest of {change.name} ({restOfFile.length})
           </Button>
         )}
         {allSauce.length > 1 && (
-          <Button size="sm" onClick={() => decide(allSauce, accept)}>
+          <Button size="sm" disabled={learning || teaching} onClick={() => void decide(allSauce, accept)}>
             Accept all sauce ({allSauce.length})
           </Button>
         )}
@@ -332,8 +379,73 @@ function Files({ units, answers, current, onGo }: { units: Unit[]; answers: Reco
 /** How much of the unchanged text either side of a passage is shown with it. */
 const CONTEXT_CHARS = 400;
 
+const useChangeText = (pid: string, mergeId: string, path: string, client: MergeClient) => useQuery({ queryKey: ['merge-change', pid, mergeId, path], queryFn: () => client.change(path) });
+
+/** How many of a change's replacements are listed beside the box; the diff above shows them all. */
+const PATTERNS_SHOWN = 6;
+
+/** Teach the review this change's exact replacements, along with whichever answer the author gives it. */
+function Learn({ pid, mergeId, unit, client, checked, onChange }: { pid: string; mergeId: string; unit: Unit; client: MergeClient; checked: boolean; onChange: (v: boolean) => void }) {
+  const patterns = useChangeText(pid, mergeId, unit.change.path, client).data?.patterns[unit.id] ?? [];
+  if (!patterns.length) return null;
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+      <label className="flex items-center gap-2" title="Then every other change made only of patterns you accepted is accepted for you, and likewise for rejected ones. A change with anything else in it still comes to you.">
+        <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+        Learn {patterns.length === 1 ? 'this pattern' : `these ${patterns.length} patterns`}
+      </label>
+      {patterns.slice(0, PATTERNS_SHOWN).map((p) => (
+        <Pattern key={JSON.stringify(p)} pattern={p} />
+      ))}
+      {patterns.length > PATTERNS_SHOWN && <span className="text-xs text-muted">and {patterns.length - PATTERNS_SHOWN} more</span>}
+    </div>
+  );
+}
+
+const PATTERN_CHARS = 40;
+/** Text with its spaces and line ends made visible: a crossed-out space looks like a dash. */
+function visible(text: string): string {
+  const shown = text.replace(/ /g, '␣').replace(/\n/g, '↵').replace(/\t/g, '⇥');
+  return shown.length > PATTERN_CHARS ? `${shown.slice(0, PATTERN_CHARS)}…` : shown;
+}
+
+/** One replacement, e.g. ␣␣ → ␣. A pattern that is mostly words keeps its spaces, which read better. */
+function Pattern({ pattern }: { pattern: ReplacePattern }) {
+  const spacing = !`${pattern.before}${pattern.after}`.trim();
+  const show = (text: string) => (spacing || text !== text.trim() || /\s\s/.test(text) ? visible(text) : text.length > PATTERN_CHARS ? `${text.slice(0, PATTERN_CHARS)}…` : text);
+  return (
+    <code className="whitespace-pre-wrap break-all rounded bg-sunken px-1.5 py-0.5 text-xs">
+      {pattern.before ? show(pattern.before) : <span className="text-muted">nothing</span>} → {pattern.after ? show(pattern.after) : <span className="text-muted">nothing</span>}
+    </code>
+  );
+}
+
+/** What the review has been taught, each to take back. */
+function Learned({ learned, count, onForget }: { learned: LearnedPatterns; count: number; onForget: (p: ReplacePattern) => void }) {
+  return (
+    <details className="rounded-lg border border-line bg-surface">
+      <summary className="cursor-pointer select-none px-4 py-2 text-sm text-muted hover:text-ink">Learned patterns ({count})</summary>
+      <ul className="max-h-60 space-y-1 overflow-y-auto border-t border-line p-3 text-sm">
+        {(['accept', 'reject'] as const).flatMap((list) =>
+          learned[list].map((p) => (
+            <li key={`${list} ${JSON.stringify(p)}`} className="flex items-center gap-2">
+              <Badge tone={list === 'accept' ? 'ok' : 'danger'}>{list}</Badge>
+              <span className="flex-1">
+                <Pattern pattern={p} />
+              </span>
+              <Button size="sm" variant="ghost" title="Takes the pattern back. Changes it answered come back to you." onClick={() => onForget(p)}>
+                Forget
+              </Button>
+            </li>
+          )),
+        )}
+      </ul>
+    </details>
+  );
+}
+
 function UnitText({ pid, mergeId, unit, client }: { pid: string; mergeId: string; unit: Unit; client: MergeClient }) {
-  const text = useQuery({ queryKey: ['merge-change', pid, mergeId, unit.change.path], queryFn: () => client.change(unit.change.path) });
+  const text = useChangeText(pid, mergeId, unit.change.path, client);
   if (text.error) return <ErrorNote error={text.error} />;
   // A screen's height while loading: on a page too short to scroll, the change opened where the last one was left.
   if (!text.data) return <p className="min-h-screen text-sm text-muted">Loading…</p>;

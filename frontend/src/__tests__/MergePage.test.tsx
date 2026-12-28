@@ -29,6 +29,7 @@ function show(record: MergeRecord, failReview = false) {
     change: vi.fn(async (path: string) => ({
       change: { path, kind: 'draft' as const, before: 'Old.\n', after: 'New.\n', intentIds: [], rewritesVerbatim: [], writtenBy: [] },
       passages: [{ kind: 'change' as const, n: 0, before: 'Old rain.\n', after: 'New rain.\n' }, { kind: 'same' as const, text: 'Kept.\n' }, { kind: 'change' as const, n: 1, before: '', after: 'She wept.\n' }],
+      patterns: { [`${path}#0`]: [{ before: 'Old', after: 'New' }], [`${path}#1`]: [{ before: '', after: 'She wept.\n' }] },
       ensemble: null,
     })),
     review: vi.fn(async (patch: MergeReviewPatch) => {
@@ -266,6 +267,33 @@ describe('the merge page renders any record (spec §10.4)', () => {
     await waitFor(() => expect(Object.keys(patches[0]?.changes ?? {})).toEqual(['draft/chapter-01.md#1', 'sauce/characters/jane.md']));
     // It leads on to what is left to decide; nothing is saved yet.
     expect(screen.getByRole('listitem', { name: 'Decision 1' })).toBeTruthy();
+  });
+
+  it('learns a pattern with an answer, says what it settled, and goes to the next change still open', async () => {
+    const { client, patches, update } = show(APPROVING);
+    const id = 'draft/chapter-01.md';
+    const taught: MergeRecord = {
+      ...APPROVING,
+      review: APPROVING.review && {
+        ...APPROVING.review,
+        answers: { changes: { [`${id}#0`]: { accept: true, reason: '' }, [`${id}#1`]: { accept: true, reason: '', learned: true } }, decisions: {}, learned: { accept: [{ before: '  ', after: ' ' }], reject: [] } },
+      },
+    };
+    fireEvent.click(screen.getByRole('button', { name: ACTION_WORDS.accept.label }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Learn this pattern' }));
+    vi.mocked(client.review).mockImplementationOnce(async (patch) => {
+      patches.push(patch);
+      return taught;
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Accept' }));
+    expect((await screen.findByRole('status')).textContent).toBe('Learned. 1 more change matched and was accepted.');
+    expect(patches).toEqual([{ mergeId: 'm1', changes: { [`${id}#0`]: { accept: true, reason: '' } }, learn: true }]);
+    expect(screen.getByRole('heading', { name: 'characters/jane.md' })).toBeTruthy();
+    // What it learned is listed with its spaces visible, and can be taken back.
+    update(taught);
+    expect(screen.getByText('␣␣ → ␣')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Forget', hidden: true }));
+    await waitFor(() => expect(patches.at(-1)).toEqual({ mergeId: 'm1', forget: { before: '  ', after: ' ' } }));
   });
 
   it('gives a squash no rounds, and its suggestions their own words', () => {
