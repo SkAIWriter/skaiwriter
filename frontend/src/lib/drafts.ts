@@ -1,4 +1,8 @@
 import { useCallback, useSyncExternalStore } from 'react';
+import { versionName } from '@skai/shared';
+
+/** Where a version's draft files are. */
+export const draftFolder = (version: number) => `output/${versionName(version)}/draft`;
 
 /**
  * Unsaved editor text, kept per project and file in this browser, so moving to another

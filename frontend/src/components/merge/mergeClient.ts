@@ -12,6 +12,8 @@ export interface MergeClient {
   /** Keep what the author decided in the review. */
   review: (patch: MergeReviewPatch) => Promise<MergeRecord>;
   setIntentDropped: (intentId: string, dropped: boolean) => Promise<unknown>;
+  /** Keep what the author typed in a draft or sauce file, as an intent. */
+  saveEdit: (path: string, text: string) => Promise<unknown>;
 }
 
 export function mergeClient(pid: string): MergeClient {
@@ -21,5 +23,6 @@ export function mergeClient(pid: string): MergeClient {
     change: (path) => api.mergeChange(pid, path),
     review: (patch) => api.mergeReview(pid, patch),
     setIntentDropped: (id, dropped) => api.dropIntent(pid, id, dropped),
+    saveEdit: (path, text) => api.saveFile(pid, path, text),
   };
 }

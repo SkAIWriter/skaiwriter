@@ -15,7 +15,7 @@ import { PublishMenu, SaveMenu } from '../components/ProjectActions';
 import { AgentsPanel } from '../components/AgentsPanel';
 import { JobsMenu } from '../components/Jobs';
 import { GitHubDialog, GitHubFlag, useNewerOnOpen } from '../components/GitHub';
-import { useUnsavedPaths } from '../lib/drafts';
+import { draftFolder, useUnsavedPaths } from '../lib/drafts';
 import { useMergeSaved, useRefreshOnChange } from '../lib/followChanges';
 import { RenameFiles } from '../components/RenameFiles';
 import { ViewpointDialog } from '../components/ViewpointDialog';
@@ -327,8 +327,6 @@ function findNode(nodes: ProjectFileNode[], path: string): ProjectFileNode | nul
   }
   return null;
 }
-
-const draftFolder = (version: number) => `output/${versionName(version)}/draft`;
 
 /** The names of a version's draft files, within its draft folder. */
 function draftNames(tree: ProjectFileNode[], version: number): string[] {

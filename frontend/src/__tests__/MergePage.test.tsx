@@ -4,8 +4,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { MergeActionRequest, MergeRecord, MergeReviewPatch } from '@skai/shared';
 import { MergePage } from '../components/merge/MergePage';
 import type { MergeClient } from '../components/merge/mergeClient';
+import { readUnsaved, writeUnsaved } from '../lib/drafts';
 import { ACTION_WORDS, REASON_TITLES, STATE_WORDS } from '../components/merge/mergeWords';
-import { ALL_SAMPLES, APPROVING, CONFIGURING, PAUSED, PAUSED_WITH_RESULT, RUNNING, WANTS_MORE } from './mergeSamples';
+import { ALL_SAMPLES, APPROVING, CONFIGURING, NOT_MERGING, PAUSED, PAUSED_WITH_RESULT, RUNNING, WANTS_MORE } from './mergeSamples';
 
 // jsdom has no scrolling.
 const scrolled = vi.fn();
@@ -14,6 +15,7 @@ Element.prototype.scrollIntoView = scrolled;
 afterEach(() => {
   cleanup();
   scrolled.mockClear();
+  localStorage.clear();
 });
 
 /** Render the page from a record alone, with a stub in place of the server. */
@@ -38,6 +40,7 @@ function show(record: MergeRecord, failReview = false) {
       return record;
     }),
     setIntentDropped: vi.fn(async () => ({})),
+    saveEdit: vi.fn(async () => ({})),
   };
   const onAskProducer = vi.fn();
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -199,6 +202,61 @@ describe('the merge page renders any record (spec §10.4)', () => {
     fireEvent.click(screen.getByRole('radio', { name: /^As is/ }));
     expect(screen.getByText('None of the chosen intents can be saved as they are.')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Save as v0004' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  describe('edits typed but not added (Project N, 2026-12-28: a merge left them behind unseen)', () => {
+    const CH1 = 'output/v0003/draft/chapter-01.md';
+    const CH2 = 'output/v0003/draft/chapter-02.md';
+    const list = () => screen.queryAllByRole('region', { name: 'Unsaved edits' });
+
+    it('lists those of the current draft and sauce, and adds each as an intent', async () => {
+      writeUnsaved('p', CH1, 'My fox.');
+      writeUnsaved('p', 'assistant/sauce/nature.md', 'Foxes.');
+      // An older version's text, another project's, and a file that is no intent are not offered.
+      writeUnsaved('p', 'output/v0002/draft/chapter-09.md', 'Old.');
+      writeUnsaved('q', CH2, 'Other.');
+      writeUnsaved('p', 'assistant/agents/drafter.md', 'Prompt.');
+      const { client } = show(NOT_MERGING);
+      expect(screen.queryByText(STATE_WORDS.not_merging(NOT_MERGING).title)).toBeNull();
+      expect(within(list()[0] as HTMLElement).getAllByRole('listitem').map((l) => l.textContent)).toEqual(['sauce: nature.mdAdd as an intent', 'chapter-01.mdAdd as an intent']);
+      fireEvent.click(screen.getAllByRole('button', { name: 'Add as an intent' })[1] as HTMLElement);
+      await waitFor(() => expect(readUnsaved('p', CH1)).toBeNull());
+      expect(client.saveEdit).toHaveBeenCalledExactlyOnceWith(CH1, 'My fox.');
+      expect(readUnsaved('p', 'assistant/sauce/nature.md')).toBe('Foxes.');
+      expect(readUnsaved('p', 'output/v0002/draft/chapter-09.md')).toBe('Old.');
+    });
+
+    it('asks before a merge starts without them', async () => {
+      writeUnsaved('p', CH1, 'One.');
+      writeUnsaved('p', CH2, 'Two.');
+      const { client, sent } = show(CONFIGURING);
+      const start = screen.getByRole('button', { name: new RegExp(`^${ACTION_WORDS.start.label}`) }) as HTMLButtonElement;
+      await waitFor(() => expect(start.disabled).toBe(false));
+      fireEvent.click(start);
+      expect(sent).toHaveLength(0);
+      // Added from the question itself: it closes, and nothing starts until the author says so again.
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add all 2' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(vi.mocked(client.saveEdit).mock.calls).toEqual([[CH1, 'One.'], [CH2, 'Two.']]);
+      expect(sent).toHaveLength(0);
+      fireEvent.click(start);
+      await waitFor(() => expect(sent).toHaveLength(1));
+    });
+
+    it('starts without them when the author says so, and keeps text that could not be added', async () => {
+      writeUnsaved('p', CH1, 'One.');
+      const { client, sent } = show(CONFIGURING);
+      vi.mocked(client.saveEdit).mockRejectedValueOnce(new Error('No connection.'));
+      fireEvent.click(screen.getByRole('button', { name: 'Add as an intent' }));
+      expect(await screen.findByText(/No connection/)).toBeTruthy();
+      expect(readUnsaved('p', CH1)).toBe('One.');
+      const start = screen.getByRole('button', { name: new RegExp(`^${ACTION_WORDS.start.label}`) }) as HTMLButtonElement;
+      await waitFor(() => expect(start.disabled).toBe(false));
+      fireEvent.click(start);
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Go on without them' }));
+      await waitFor(() => expect(sent).toHaveLength(1));
+      expect(readUnsaved('p', CH1)).toBe('One.');
+    });
   });
 
   it('continues a merge its budget stopped, with the money the author gives it', async () => {

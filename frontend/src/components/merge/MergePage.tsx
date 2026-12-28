@@ -24,6 +24,7 @@ import type { MergeClient } from './mergeClient';
 import { actionWords, duration, OWNER_WORDS, STATE_WORDS } from './mergeWords';
 import { CompareKinds } from './CompareKinds';
 import { Review } from './Review';
+import { UnsavedEdits, useUnsavedEdits } from './UnsavedEdits';
 
 const SOURCE_ICON = { chat: MessageSquare, canvas: FilePen, upload: Upload, voice: Mic, image: ImageIcon } as const;
 
@@ -53,9 +54,11 @@ export interface MergePageProps {
  */
 export function MergePage(props: MergePageProps) {
   const { record } = props;
-  const words = STATE_WORDS[record.state](record);
   const [confirming, setConfirming] = useState<MergeAction | null>(null);
   const [reviewing, setReviewing] = useState(false);
+  const unsaved = useUnsavedEdits(props.pid, record.latestVersion);
+  // The record can't know of typing that is only in this browser, and would say there is nothing to merge.
+  const words = record.state === 'not_merging' && unsaved.length ? { title: 'Your edits are not added yet', headline: 'Add them as intents, and you can merge them.' } : STATE_WORDS[record.state](record);
   const act = useMutation({
     mutationFn: (req: MergeActionRequest) => props.client.act(req),
     onSuccess: async () => {
@@ -88,6 +91,7 @@ export function MergePage(props: MergePageProps) {
         {record.notice && <p className="rounded-md bg-sunken px-3 py-2 text-sm text-muted">{record.notice}</p>}
         <ErrorNote error={act.error} />
 
+        {(record.state === 'not_merging' || record.state === 'configuring') && <UnsavedEdits {...props} edits={unsaved} />}
         {record.state === 'configuring' && <Configure {...props} busy={act.isPending} onStart={run} />}
         {record.state === 'running' && <Running record={record} />}
         {record.state === 'paused' && <Paused {...props} busy={act.isPending} onResume={run} />}
@@ -171,7 +175,7 @@ function ActionRow({ actions, state, busy, onChoose }: { actions: MergeAction[];
 /* Configuring                                                         */
 /* ------------------------------------------------------------------ */
 
-function Configure({ record, client, busy, onStart, onChanged }: MergePageProps & { busy: boolean; onStart: (req: MergeActionRequest) => void }) {
+function Configure({ pid, record, client, busy, onStart, onChanged, onOpenFile }: MergePageProps & { busy: boolean; onStart: (req: MergeActionRequest) => void }) {
   const waiting = record.intents.filter((i) => record.waitingIntentIds.includes(i.id));
   const setAside = record.intents.filter((i) => i.dropped);
   const [chosen, setChosen] = useState<string[]>(record.waitingIntentIds);
@@ -194,6 +198,12 @@ function Configure({ record, client, busy, onStart, onChanged }: MergePageProps 
   const estimate = useEstimate(client, { action: 'start', intentIds: taken, parameters }, taken.length > 0);
   const drop = useMutation({ mutationFn: (v: { id: string; dropped: boolean }) => client.setIntentDropped(v.id, v.dropped), onSuccess: () => onChanged() });
   const start = record.actions.find((a) => a.id === 'start');
+  const unsaved = useUnsavedEdits(pid, record.latestVersion);
+  const [asking, setAsking] = useState(false);
+  const begin = () => {
+    setAsking(false);
+    onStart({ action: 'start', intentIds: taken, parameters, guidance: asIs ? '' : guidance });
+  };
   return (
     <div className="space-y-4">
       <Fieldset collapsible legend={`Intents to include (${chosen.filter((id) => waiting.some((i) => i.id === id)).length} of ${waiting.length})`} note="Ones you leave out wait for the next merge. If some belong together, include them all.">
@@ -242,11 +252,17 @@ function Configure({ record, client, busy, onStart, onChanged }: MergePageProps 
       )}
       {start && (
         <div className="flex justify-end">
-          <Button variant="primary" disabled={busy || !taken.length || !estimate.data || estimate.data.exceedsCap} onClick={() => onStart({ action: 'start', intentIds: taken, parameters, guidance: asIs ? '' : guidance })} title={hasRounds(parameters.kind) ? actionWords('start').detail : undefined}>
+          <Button variant="primary" disabled={busy || !taken.length || !estimate.data || estimate.data.exceedsCap} onClick={() => (unsaved.length ? setAsking(true) : begin())} title={hasRounds(parameters.kind) ? actionWords('start').detail : undefined}>
             {asIs ? `Save as ${versionName(record.latestVersion + 1)}` : actionWords('start').label}
             {estimate.data && !asIs ? ` (likely about ${usd(estimate.data.likelyUsd)} a round)` : ''}
           </Button>
         </div>
+      )}
+      {/* Closes by itself once every edit is added, so the author sees them among the intents before starting. */}
+      {asking && unsaved.length > 0 && (
+        <ConfirmDialog title="Some of your edits aren't in this merge" confirmLabel="Go on without them" busy={busy} onClose={() => setAsking(false)} onConfirm={begin}>
+          <UnsavedEdits pid={pid} edits={unsaved} client={client} onChanged={onChanged} onOpenFile={onOpenFile} />
+        </ConfirmDialog>
       )}
     </div>
   );

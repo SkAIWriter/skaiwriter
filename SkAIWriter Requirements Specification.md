@@ -440,6 +440,7 @@ The author can review one file by ear, talking back as they listen. This is for 
 
 - The author ticks the intents to include. **Unchosen intents wait for the next merge.** When intents belong together, including them all is the author's job.
 - **The chosen intents lock when the merge starts.** Changing an included intent, adding one, or taking one out means restarting the merge: the agents' work so far is put away (a copy archived) and the page returns to Configuring.
+- **Unsaved edits are offered first** (2026-12-28, A.23). Before a merge, the page lists each file of the current draft or sauce with text the author typed but did not add, and adds the ones they choose as intents. Starting with any left over asks first. Text typed over an older version is not offered.
 - **A merge is always automatic.** A full merge's parameters are: the most rounds, the level of recommendation at which it stops, a budget, whether it stops when a round is no better than the one before, and whether it waits for approval at the end or accepts when nothing is open. A one-round merge is a single pass. There is no separate auto mode.
 - **There are three kinds of merge:**
   - **Full:** every stage, from sauce to fact-check. **The only kind with rounds, and the only one where the Producer recommends changes.**
@@ -990,3 +991,9 @@ This appendix reproduces everything the author wrote during the design conversat
 *Context: 2026-12-28, reviewing 302 changes of which half were only double spaces made single.*
 
 > fixing in code is overfit to this issue. How about you give me an option to "learn this pattern". it looks at the exact replace patterns on the current diff. if I tick the box and hit "accept" it auto-checks all subsequent diff pages and if all the changes match one of the accepted patterns, it auto-accepts. Same for "reject". If a page contains both accept and reject patterns, the page surfaces for review. If the same pattern would be in "accept" and "reject" lists, it is removed from both.
+
+### A.23 Unsaved edits before a merge
+
+*Context: 2026-12-28, after a rewritten chapter opening that was typed but never added as an intent stayed behind on the old version.*
+
+> before a merge starts list the chapters with unsaved edits and give me a chance to accept them as intents for the merge
