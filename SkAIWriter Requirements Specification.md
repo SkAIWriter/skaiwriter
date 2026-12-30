@@ -58,6 +58,7 @@ A project can begin almost empty, but the Producer may not write draft prose or 
 6. **Derive.** On request, the Producer generates a one-off derivative such as a blurb or cliff notes. A derivative is not stored with the draft and is never updated by later change-sets.
 7. **Snapshot and restore.** The author can save a snapshot at any point. Restoring an old snapshot first saves a snapshot of the current state automatically, so a restore never loses work.
 8. **Clone.** The author can clone a project and continue it as a separate project.
+   A **sequel** (§10.13) is different: a new project that starts after this one's ending.
 9. **Rename.** The author can rename a project. The name is the project's folder; the working title, used in the book, is a separate field. When renaming, the author can change the working title to the new name too, which is offered by default when the working title matched the old name. That change is recorded as the author's own field change.
 
 **Required fields (proposed).** Working title, target format, audience education level, audience maturity level, target length, genre and subject matter, and level of sophistication. Further fields may be required by a given format.
@@ -610,6 +611,46 @@ A draft document of an older version that is still in the current one, by name, 
 - A click opens the file with the words selected. The last search stays while the project is open.
 - A chapter with an edit waiting to merge is searched with that edit, as the editor shows it. Typing that was never added as an intent exists only in the browser, and is not searched.
 
+### 10.13 Sequels
+
+*Added 2026-12-30 (A.27).* **Save › Start a sequel…** makes a new project for the next book. It is a single cut: the new project holds its own copy of everything it needs, stands alone, and never looks back at the old one, which is not changed.
+
+**What it starts from.** The latest version's draft files, with the author's edits waiting to merge applied. Typing that was never added as an intent is offered, file by file. Requests that are not yet text, and the proposal of an open merge, are not part of the book; the dialog names them.
+
+| From the old project | In the sequel |
+|---|---|
+| Draft files included in publication | **The previous book**: read by the agents, changed by nobody |
+| Draft files excluded from publication | The author's notes for the new book: not things that happened |
+| Sauce | Nothing is copied as it is. Every fact is judged against the previous book first |
+| Agents, coaching, art style, pronunciation, PDF profiles, the author's own writing (for Voice), project fields | Carried over; the working title is the new name |
+| Standing authorizations | The ones the author ticks |
+| Versions, summaries, chat, merges, runs, audio, covers, kept text, costs | Left behind |
+
+A sequel of a sequel carries every earlier book.
+
+**The check.** After the author sees the cost and clicks, agents judge each sauce fact against the previous book's text, which is the only authority:
+
+| Against the book | Result |
+|---|---|
+| The book says it | In, with status `previous` and the passage that shows it |
+| The book says otherwise | Out; what the book says goes in instead |
+| The book is silent and it fits | In as `background`: true for now, open to change, since no reader has seen it |
+| How to write (style, format) | In as `background` |
+| A plan that did not happen | Out, on the ideas list |
+| Once stated by a draft, no longer there | Out: the author cut it. Listed, and can be brought back |
+| Can't tell | A question for the author |
+
+- A `previous` fact needs an exact quotation. SkAIWriter checks that the words are in the book, and a second agent that they support the fact; one that fails becomes a question.
+- A fact the book shows only in part is split: the part it shows goes in, and the rest is judged as a fact of its own.
+- What a character says or believes is recorded as theirs, not as true.
+- Agents also read chapter by chapter for what the book establishes and sauce never recorded, and for places where the book disagrees with itself, which are questions.
+
+**The review.** The author answers questions, or writes an **instruction** ("don't include anything about this character"). An agent works out by meaning what the instruction leaves out, brings in, rewords and answers; the author sees the effect first, then applies or discards it, and can undo it later. Instructions can also be given before the check. They stand: every later agent in the sequel is told them. Everything that went in or stayed out can be browsed with its reason, and switched. A fact the book contradicts cannot be switched on.
+
+**Where the book ends.** An agent then writes a short page: where everyone is, who knows what, what is unresolved, the closing mood. The author corrects and approves it, and the sequel is ready: sauce is written, the draft is empty, and the Producer opens the chat from that ending, asking where the story goes. Until then the chat and merges wait.
+
+**Holding to the previous book.** In every full merge and chat turn the agents have the ending, the instructions, and a summary of each earlier chapter, and can read any chapter in full. `previous` facts are locked: agents can add beside them, and one an agent drops is put back; only the author's own edit to sauce removes one. New text that slips against the previous book is corrected to agree with it. When the author's own request contradicts it, that is raised as a question, never settled silently.
+
 ## 11. Tracing and cost
 
 Every API call a project makes is recorded in its trace folder in OpenTelemetry (OTEL) format, alongside a running estimate of the AI cost incurred on the project.
@@ -1043,3 +1084,13 @@ This appendix reproduces everything the author wrote during the design conversat
 ### A.26 Search
 
 > give me a global search that lists clickable links
+
+### A.27 Sequels
+
+> under "save" I want to add an option to start a new project as a sequel. the draft of this project becomes sauce for the next one. think about how it would work best so that when I use it It will respect the end of the previous work and let me begin steering the story. we'll want to start the new project with all the necessary content but not duplicate old summaries and prior versions etc.
+
+> I want to be very strict about what those chapters say. I don't wan to inherit all the old sauce as-is. Instead, I want to consider each sauce fact in the context of the first book and only include it in the second book if it is aligned or if it is additional information.
+
+> don't look at the published stuff... look at the draft files please. rely on the current tip version including unmerged edits to draft files. that's the starting point. when I'm reviewing the facts to make the sequel, include a box where I can explain what I want done and have an agent apply it. like I might say "dont include anything about this character" so then instead of asking me another 100 qyestions about her, a agent would either auto-answer or re-write the fact question list.
+
+> don't worry about second editions. one "save->sequel" and the new project is cut off and stands alone. second editions are just for typo's and adding forewards.

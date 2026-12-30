@@ -64,6 +64,8 @@ export const ProjectMetaSchema = z.object({
   narration: NarrationSettingsSchema.default(NarrationSettingsSchema.parse({})),
   /** The project this one was cloned from, if any. */
   clonedFrom: z.string().optional(),
+  /** For a sequel: the previous book's title, and whether its setup is still to finish (spec §10.13). */
+  sequel: z.object({ of: z.string(), settingUp: z.boolean() }).optional(),
 });
 export type ProjectMeta = z.infer<typeof ProjectMetaSchema>;
 
@@ -636,6 +638,7 @@ export interface DiffPart {
 export * from './api.js';
 export * from './images.js';
 export * from './cover.js';
+export * from './sequel.js';
 export * from './merge.js';
 export * from './draftNames.js';
 export * from './words.js';

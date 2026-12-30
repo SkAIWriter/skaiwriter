@@ -8,10 +8,13 @@ import { deleteProfile, saveProfile } from '../build/profiles';
 import { authorshipReport } from '../changesets/provenance';
 import { bookAudioJob, bookText, estimateSpeech, listVoices, readAudio, speak, startBookAudio } from '../producer/speech';
 import { estimateDerivative, makeDerivative } from '../producer/derivative';
-import { encodeProjectId } from '@skai/shared';
+import { actOnSequel, sequelFacts, sequelView } from '../producer/sequel';
+import { planSequel, startSequel } from '../producer/sequelStart';
+import { encodeProjectId, FACT_GROUPS, SequelActionSchema, StartSequelSchema } from '@skai/shared';
 import { renameProject } from '../projects/rename';
 
 const SnapshotBody = z.object({ label: z.string().default('') });
+const FactsQuery = z.object({ group: z.enum(FACT_GROUPS), q: z.string().max(200).default('') });
 const RestoreBody = z.object({ name: z.string().min(1) });
 const CloneBody = z.object({ name: z.string().default('') });
 const RenameBody = z.object({ name: z.string().min(1), workingTitle: z.boolean().default(false) });
@@ -50,6 +53,16 @@ export function registerLifecycleRoutes(app: FastifyInstance, workspace: Workspa
     const path = await workspace.cloneProject(source.projectId, CloneBody.parse(req.body ?? {}).name);
     return { path, pid: encodeProjectId(path) };
   });
+
+  /* A sequel (spec §10.13): what it would take, starting it, and the new project's setup page. */
+  app.get<P>('/api/projects/:pid/sequel/plan', async (req) => planSequel(await store(req.params.pid)));
+  app.post<P>('/api/projects/:pid/sequel/start', async (req) => startSequel(workspace, await store(req.params.pid), StartSequelSchema.parse(req.body)));
+  app.get<P>('/api/projects/:pid/sequel', async (req) => sequelView(await store(req.params.pid)));
+  app.get<P>('/api/projects/:pid/sequel/facts', async (req) => {
+    const { group, q } = FactsQuery.parse(req.query);
+    return sequelFacts(await store(req.params.pid), group, q);
+  });
+  app.post<P>('/api/projects/:pid/sequel', async (req) => ({ view: await actOnSequel(await store(req.params.pid), SequelActionSchema.parse(req.body)) }));
 
   app.post<P>('/api/projects/:pid/rename', async (req) => {
     const body = RenameBody.parse(req.body);

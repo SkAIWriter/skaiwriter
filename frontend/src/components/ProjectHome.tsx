@@ -70,7 +70,7 @@ export function ProjectHome({
       </section>
 
       {canMerge && <MergeBlock merge={merge} onOpenMerge={onOpenMerge} />}
-      {!canMerge && !canPublish && <GetStarted chatOpen={chatOpen} onOpenChat={onOpenChat} />}
+      {!canMerge && !canPublish && <GetStarted follows={project.meta.sequel?.of ?? null} chatOpen={chatOpen} onOpenChat={onOpenChat} />}
 
       {canPublish && o && (
         <section className="mt-8 rounded-lg border border-line bg-surface p-5">
@@ -127,13 +127,13 @@ function MergeBlock({ merge, onOpenMerge }: { merge: MergeRecord; onOpenMerge: (
 }
 
 /** Nothing to merge and nothing to publish: the work starts in the chat. */
-function GetStarted({ chatOpen, onOpenChat }: { chatOpen: boolean; onOpenChat: () => void }) {
+function GetStarted({ follows, chatOpen, onOpenChat }: { follows: string | null; chatOpen: boolean; onOpenChat: () => void }) {
   return (
     <section className="mt-8 rounded-lg border border-line bg-surface px-6 py-10 text-center">
       <MessageSquare size={28} className="mx-auto text-accent" />
       <h2 className="mt-4 text-lg font-semibold">Chat with the Producer to get started</h2>
       <p className="mx-auto mt-3 max-w-lg text-sm text-muted">
-        Tell it your idea, who it is for, and anything you already have. As it understands what you want, it captures the changes to make. Then you can merge them into a first draft here.
+        {follows ? `It knows how ${follows} ended. Tell it where the story goes from there.` : 'Tell it your idea, who it is for, and anything you already have.'} As it understands what you want, it captures the changes to make. Then you can merge them into a first draft here.
       </p>
       {!chatOpen && (
         <Button variant="primary" className="mt-6" onClick={onOpenChat}>

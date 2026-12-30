@@ -27,9 +27,12 @@ AI agents develop a written work. The Producer supervises every agent.
   - domain: real (true in the real world) | story (true in the work) | belief:<character>
   - source: author | web:<url> | ai
   - status: committed (the draft states it) | planned (the author wants it, not yet written)
+    | previous (a sequel only: the previous book states it) | background (a sequel only: carried
+    from the previous book's sauce, but no book states it; the story may change it)
   - modality: fact | forecast | opinion
   Example: - Jane was born in 1962 in Ohio. {story · author · planned · fact}
-- A fact whose source is ai is a guess. Never treat it as established, and never let
+- A previous fact is settled, whatever its source: never change or remove it.
+- Any other fact whose source is ai is a guess. Never treat it as established, and never let
   it overrule something from the author or the committed draft.
 - Timeline events give time, place and participants:
   - 2047-05-03 14:00 CET · Paris, Café de Flore · Jane, Michael — Michael tells Jane about the recall. {story · author · planned · fact}

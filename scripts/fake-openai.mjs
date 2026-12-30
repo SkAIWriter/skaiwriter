@@ -120,6 +120,19 @@ const replies = {
   'designer_cover-review': () => ({ matches: true, problems: [], forAuthor: [], notes: 'The words read clearly over the art.' }),
   // The Producer stops the merge for the author only when asked to in the chat ("ask me first").
   'producer_plan-check': (_msg, lastUser) => ({ pause: /ask me first/i.test(lastUser), question: 'Which beach should Sherry go to: the public one near the city, or the private cove?' }),
+  // A sequel's setup: the first fact of each batch is in the book when the book says it, one is unclear, and an instruction leaves out what it names.
+  'continuity_sequel-judge': (_msg, lastUser) => ({
+    verdicts: [...lastUser.matchAll(/^- (f\d+): (.+)$/gm)].map(([, id, text], i) => (i % 4 === 3 ? { id, verdict: 'unsure', why: `The book does not settle this: ${text}` } : { id, verdict: i % 4 === 2 ? 'plan' : 'silent' })),
+  }),
+  'continuity_sequel-chapter': () => ({ facts: [], clashes: [] }),
+  'producer_sequel-proof': () => ({ fails: [] }),
+  'producer_sequel-rule': (_msg, lastUser) => {
+    const who = /include anything about (\w+)/i.exec(lastUser)?.[1]?.toLowerCase();
+    return { leaveOut: who ? [...lastUser.matchAll(/^- (\S+): (.+)$/gm)].filter(([, , t]) => t.toLowerCase().includes(who)).map(([, id]) => id) : [] };
+  },
+  'producer_sequel-answers': () => ({ understood: 'I will leave that out of the sequel wherever it appears. (fake)' }),
+  'continuity_sequel-ending': () => ({ ending: '## The last scene\n\nSherry sits on the porch at dusk, burnt and content.\n\n## Unresolved\n\n- Whether the furnace is safe.' }),
+  'producer_sequel-opening': () => ({ message: 'We left Sherry on the porch at dusk. How much time has passed, and whose story is this one?' }),
   'producer_merge-summary': () => ({
     summary: 'I added **Sherry** and the fusion furnace premise to sauce, and drafted chapter 1 with her sunburn.\n\nOne decision for you: which beach.',
     decisions: ['Sherry takes the early bus, so the beach is a public one near the city.'],

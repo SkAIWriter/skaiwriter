@@ -144,7 +144,7 @@ export interface ChatTurn {
 }
 
 /** Work that runs in the background: a merge, the whole book read aloud, format research. */
-export const JOB_KINDS = ['merge', 'book-audio', 'format-research', 'pdf-build', 'cover'] as const;
+export const JOB_KINDS = ['merge', 'book-audio', 'format-research', 'pdf-build', 'cover', 'sequel'] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
 export type JobStatus = 'running' | 'done' | 'failed' | 'cancelled';
 

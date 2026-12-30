@@ -1,5 +1,5 @@
 import { wordsOf, type Finding } from '@skai/shared';
-import { scanFacts, type Provenance } from './provenance';
+import { scanFacts, withoutTags, type Provenance } from './provenance';
 
 /**
  * A timeline event in sauce (see agents/conventions.ts):
@@ -48,7 +48,7 @@ export function parseEvents(sauce: Record<string, string>): TimelineEvent[] {
   const events: TimelineEvent[] = [];
   for (const [file, content] of Object.entries(sauce)) {
     for (const fact of scanFacts(file, content)) {
-      const body = fact.text.replace(/\{[^{}]*\}\s*$/, '').trim();
+      const body = withoutTags(fact.text);
       const dash = body.indexOf(' — ');
       if (dash < 0) continue;
       const head = body.slice(0, dash).split(' · ');

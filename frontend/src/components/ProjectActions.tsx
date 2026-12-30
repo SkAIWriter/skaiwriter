@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
-import { FileArchive, BookImage, BookOpen, Tablet, Camera, Cloud, Copy, FileCheck, FileDown, Headphones, History, Loader2, Save, Sparkles } from 'lucide-react';
+import { BookPlus, FileArchive, BookImage, BookOpen, Tablet, Camera, Cloud, Copy, FileCheck, FileDown, Headphones, History, Loader2, Save, Sparkles } from 'lucide-react';
 import type { AuthorshipReport, ProjectState } from '@skai/shared';
 import { api } from '../api/client';
 import { BookAudioDialog } from './ReadAloud';
 import { PdfBuildsDialog } from './PdfBuilds';
 import { CoverDialog } from './Covers';
+import { SequelDialog } from './SequelDialog';
 import { EbookDialog } from './Ebook';
 import { GitHubDialog } from './GitHub';
 import { Button, CapWarning, Dialog, ErrorNote, Menu, TextField, usd } from './ui';
@@ -166,7 +167,7 @@ export function PublishMenu(props: { pid: string; project: ProjectState; onOpenF
 
 /** Keeping the project: snapshots, a clone, a copy on GitHub. */
 export function SaveMenu({ pid, project, onGitHub }: { pid: string; project: ProjectState; onGitHub: () => void }) {
-  const [open, setOpen] = useState<'snapshots' | 'clone' | null>(null);
+  const [open, setOpen] = useState<'snapshots' | 'clone' | 'sequel' | null>(null);
   return (
     <>
       <Menu
@@ -175,10 +176,18 @@ export function SaveMenu({ pid, project, onGitHub }: { pid: string; project: Pro
         items={[
           { label: 'Snapshots', description: 'Save the whole project, or go back to a saved state', icon: <History size={15} />, onSelect: () => setOpen('snapshots') },
           { label: 'Clone', description: 'A copy to try another direction', icon: <Copy size={15} />, onSelect: () => setOpen('clone') },
+          {
+            label: 'Start a sequel…',
+            description: 'A new project that begins where this book ends',
+            icon: <BookPlus size={15} />,
+            disabledReason: project.meta.sequel?.settingUp ? 'Finish setting up this sequel first' : project.latestVersion === 0 ? 'Accept a first version to use this' : null,
+            onSelect: () => setOpen('sequel'),
+          },
           { label: 'Save to GitHub…', description: 'A copy of the whole project on GitHub, saved when you click', icon: <Cloud size={15} />, onSelect: onGitHub },
         ]}
       />
       {open === 'snapshots' && <SnapshotsDialog pid={pid} project={project} onClose={() => setOpen(null)} />}
+      {open === 'sequel' && <SequelDialog pid={pid} version={project.latestVersion} onClose={() => setOpen(null)} />}
       {open === 'clone' && <CloneDialog pid={pid} onClose={() => setOpen(null)} />}
     </>
   );

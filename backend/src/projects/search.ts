@@ -1,7 +1,7 @@
 import { sortPaths, type SearchFile, type SearchGroup, type SearchHit, type SearchResults } from '@skai/shared';
 import { joinPath } from '../storage/types';
 import { mapLimit } from '../concurrency';
-import { AGENTS_DIR, ASSISTANT_DIR, AUTHOR_DIR, COACHING_DIR, DERIVED_DIR, KEEP_EXACT_DIR, LISTEN_DIR, PDF_PROFILES_DIR, SAUCE_DIR, VERSION_DRAFT, VIEWPOINTS_DIR, versionDir } from './folders';
+import { AGENTS_DIR, ASSISTANT_DIR, AUTHOR_DIR, COACHING_DIR, DERIVED_DIR, KEEP_EXACT_DIR, LISTEN_DIR, PREVIOUS_DIR, PDF_PROFILES_DIR, SAUCE_DIR, VERSION_DRAFT, VIEWPOINTS_DIR, versionDir } from './folders';
 import { waitingEdits } from './canvas';
 import { stampTime, type ProjectStore } from './projectStore';
 
@@ -17,7 +17,7 @@ const CONTEXT_CHARS = 70;
 const READABLE = /\.(md|txt|ya?ml)$/i;
 /** Saves of whole chapters: they repeat the draft, so they are searched only with the older versions. */
 const EDITS_DIR = `${AUTHOR_DIR}/edits`;
-const OTHER_DIRS = [AGENTS_DIR, COACHING_DIR, KEEP_EXACT_DIR, LISTEN_DIR, PDF_PROFILES_DIR, VIEWPOINTS_DIR, DERIVED_DIR];
+const OTHER_DIRS = [AGENTS_DIR, COACHING_DIR, KEEP_EXACT_DIR, LISTEN_DIR, PREVIOUS_DIR, PDF_PROFILES_DIR, VIEWPOINTS_DIR, DERIVED_DIR];
 
 const QUOTES: Record<string, string> = { '‘': "'", '’': "'", 'ʼ': "'", '“': '"', '”': '"', '–': '-', '—': '-', '‑': '-' };
 
@@ -39,6 +39,11 @@ function fold(text: string): { text: string; at: number[] } {
   }
   at.push(text.length);
   return { text: out, at };
+}
+
+/** A text for finding exact words in, ignoring case, accents, quotes, spacing and Markdown emphasis. */
+export function plainWords(text: string): string {
+  return fold(text.replace(/[*_]/g, '')).text.trim();
 }
 
 const oneLine = (s: string) => s.replace(/\s+/g, ' ');

@@ -21,7 +21,7 @@ import { runAgent, stopsTheRun } from '../agents/runner';
 import { MergePauseSignal, needsOutsideFix } from './mergePause';
 import { createLogger } from '../logger';
 import type { ProjectStore } from '../projects/projectStore';
-import { MERGE_WORK, RUNS_DIR, VERSION_DRAFT, versionDir } from '../projects/folders';
+import { MERGE_WORK, RUNS_DIR, SAUCE_DIR, VERSION_DRAFT, versionDir } from '../projects/folders';
 import { readAuthorizations, readDraft, readSauce, renderFiles, sortPaths, type FileMap } from '../projects/content';
 import { joinPath } from '../storage/types';
 import { newTraceId } from '../trace/tracer';
@@ -42,6 +42,7 @@ import { perImageUsd } from '../producer/images';
 import { imageModels } from '../providers/image';
 import { mapLimit } from '../concurrency';
 import { chapterSummaries, renderDraftIndex } from './summaries';
+import { isPreviousChapter, keepPreviousFacts, previousChapters, previousMaterial } from './previousBook';
 import { applyWrites, renderFailures, WRITE_RULE, type EditFailure, type FileWrite } from './fileWrites';
 import {
   CatchupWriteOut,
@@ -467,12 +468,19 @@ export async function runRound(store: ProjectStore, ctl: RoundControl): Promise<
   // sauce was 183K tokens on Project N (2026-12-14), two-thirds of a four-fix squash's cost, and wording
   // needs only the style.
   const squashMaterial = [header, renderFiles('Sauce: the style file (wording needs no other sauce)', STYLE_FILE in sauceStart ? { [STYLE_FILE]: sauceStart[STYLE_FILE] ?? '' } : {})].join('\n\n');
-  const leanMaterial = (sauce: FileMap, label: string) => [header, renderFiles('Sauce', sauce), renderDraftIndex(label, draftStart, summaries)].join('\n\n');
+  // A sequel's agents also get the previous book: its ending, a summary of each chapter, and any chapter in full on request (spec §10.13).
+  const earlierBook = squash ? '' : await previousMaterial(store, { traceId, runPath });
+  const earlierChapters = squash ? {} : await previousChapters(store);
+  const storyHeader = [header, earlierBook].filter(Boolean).join('\n\n');
+  // Sauce files as the author edited them: a fact of the previous book they took out themselves stays out.
+  const authorSauce: FileMap = {};
+  for (const i of intents) if (i.source === 'canvas' && i.path?.startsWith(`${SAUCE_DIR}/`)) authorSauce[i.path.slice(SAUCE_DIR.length + 1)] = (await store.readOptional(i.authorRef)) ?? '';
+  const leanMaterial = (sauce: FileMap, label: string) => [storyHeader, renderFiles('Sauce', sauce), renderDraftIndex(label, draftStart, summaries)].join('\n\n');
   const sauceContext = leanMaterial(sauceStart, draftLabel);
   const laterLabel = `${draftLabel}; files changed in this run are in your brief and replace these`;
   // Every step after the sauce update shares one material: sauce as that step left it, and the
   // draft the round started from. Files changed in this run go in each brief, so it never changes.
-  const material = () => mergeMaterial(header, { ...w.state.sauceForMaterial }, draftStart, laterLabel);
+  const material = () => mergeMaterial(storyHeader, { ...w.state.sauceForMaterial }, draftStart, laterLabel);
   // In a later round the writers share Continuity's material, and the few sauce files the round
   // changed go in their briefs, as changed draft files do. In Project N's first merge (2026-12-06)
   // rounds 2 and 3 each wrote a second 180K-token cache for the writers ($0.90) that differed from
@@ -516,7 +524,12 @@ export async function runRound(store: ProjectStore, ctl: RoundControl): Promise<
    * agent once, with the files as they stand now; what still fails becomes a finding.
    */
   const writeFiles = async <W extends FileWrite>(s: RoundState, o: { files: FileMap; writes: W[]; kind: 'sauce' | 'draft'; agent: string; purpose: string; item: z.ZodType<W>; context: string }): Promise<Map<string, W[]>> => {
-    const writes = o.writes.map((x) => ({ ...x, path: cleanPath(x.path, o.kind) }));
+    const all = o.writes.map((x) => ({ ...x, path: cleanPath(x.path, o.kind) }));
+    const writes = all.filter((x) => !isPreviousChapter(x.path));
+    if (writes.length < all.length) {
+      s.editFindings.push({ agent: o.agent, severity: 'warning', text: `The ${o.agent} agent tried to change the previous book, which is finished; that change was left out.`, resolved: false, escalated: true });
+    }
+    const before = { ...o.files };
     const { changed, failures } = await applyWrites(o.files, writes, async (failed: EditFailure[], current: FileMap) => {
       const run = await runAgent({
         store,
@@ -537,6 +550,7 @@ export async function runRound(store: ProjectStore, ctl: RoundControl): Promise<
       });
       return run.output.files.map((x) => ({ ...x, path: cleanPath(x.path, o.kind) }));
     });
+    if (o.kind === 'sauce') s.editFindings.push(...keepPreviousFacts(before, o.files, authorSauce));
     for (const f of failures) {
       s.editFindings.push({
         agent: o.agent,
@@ -586,7 +600,7 @@ export async function runRound(store: ProjectStore, ctl: RoundControl): Promise<
               ]
           ).join('\n\n'),
           context: sauceContext,
-          library: draftStart,
+          library: { ...draftStart, ...earlierChapters },
         });
         return { output: r.output, model: r.model };
       });
@@ -744,13 +758,13 @@ export async function runRound(store: ProjectStore, ctl: RoundControl): Promise<
             .filter(Boolean)
             .join('\n\n'),
           context: writerMaterial(),
-          library: { ...s.draftAfter },
+          library: { ...s.draftAfter, ...earlierChapters },
         });
         return { output: r.output, model: r.model };
       });
       s.questions.push(...chapters.output.questions.map((q) => ({ text: q.text, intentIds: keepIds(q.intentIds) })));
       for (const k of chapters.output.keptConflicts) s.keptConflicts.push(k);
-      const chapterPlan = chapters.output.chapterPlan.map((c) => ({ ...c, path: cleanPath(c.path, 'draft'), intentIds: keepIds(c.intentIds) }));
+      const chapterPlan = chapters.output.chapterPlan.map((c) => ({ ...c, path: cleanPath(c.path, 'draft'), intentIds: keepIds(c.intentIds) })).filter((c) => !isPreviousChapter(c.path));
       const bigChanges = chapterPlan.filter((c) => c.change !== 'edit');
       const edits = chapterPlan.filter((c) => c.change === 'edit');
       // With no chapter plan the Drafter decides what to change, unless the run is only about pictures.
@@ -765,7 +779,7 @@ export async function runRound(store: ProjectStore, ctl: RoundControl): Promise<
         const toEdit = paths.filter((p) => p in s.draftAfter && !s.draftMeta[p]);
         const current = toEdit.length ? renderFiles('The chapters to change, as they stand', Object.fromEntries(toEdit.map((p) => [p, s.draftAfter[p] ?? '']))) : '';
         const brief = draftBrief(s, authorEdits, [scope, current].filter(Boolean).join('\n\n'));
-        const library = { ...s.draftAfter };
+        const library = { ...s.draftAfter, ...earlierChapters };
         const run = await memo(key, DraftRun, async () => {
           const r = await runAgent({ store, agent: 'drafter', purpose: 'draft', traceId, runPath, schema: DraftOut, brief, context: writerMaterial(), library });
           return { output: r.output, model: r.model };
@@ -825,7 +839,7 @@ export async function runRound(store: ProjectStore, ctl: RoundControl): Promise<
             schema: DraftOut,
             brief: draftBrief(s, authorEdits, issueBlock),
             context: writerMaterial(),
-            library: { ...s.draftAfter },
+            library: { ...s.draftAfter, ...earlierChapters },
           });
           await applyDraft(s, run.output, `${reviser} · ${run.model}`, reviser, `revise-${round}`);
           return run.output.rebuttals;
@@ -858,7 +872,7 @@ export async function runRound(store: ProjectStore, ctl: RoundControl): Promise<
             .filter(Boolean)
             .join('\n\n'),
           context: writerMaterial(),
-          library: { ...s.draftAfter },
+          library: { ...s.draftAfter, ...earlierChapters },
         });
         // Catching up only adds: a write that would delete a sauce file is ignored.
         const caught = await writeFiles(s, { files: s.sauceAfter, writes: catchup.output.files.filter((x) => !x.remove), kind: 'sauce', agent: 'continuity', purpose: 'sauce-catchup', item: CatchupWriteOut, context: writerMaterial() });
@@ -1094,7 +1108,7 @@ export async function runRound(store: ProjectStore, ctl: RoundControl): Promise<
 
   /** The checkers' view of the draft; it is the same object the writers update. */
   function critiqueContext(s: RoundState): CritiqueContext {
-    return { store, meta, traceId, runPath, sauce: s.sauceAfter, draft: s.draftAfter, changedPaths: [], authorCorpus, kept, material: material() };
+    return { store, meta, traceId, runPath, sauce: s.sauceAfter, draft: s.draftAfter, changedPaths: [], authorCorpus, kept, material: material(), earlierChapters };
   }
 
   // Run every stage not yet done, in order; each commits its state and is saved before the next.

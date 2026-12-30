@@ -24,7 +24,7 @@ const TAGS = /\{([^{}]*)\}\s*$/;
 const BULLET = /^\s*[-*]\s+(.*)$/;
 const SOURCES = /^(author|ai|web:\S+)$/;
 const DOMAINS = /^(real|story|belief:.+)$/;
-const STATUSES = new Set(['committed', 'planned']);
+const STATUSES = new Set(['committed', 'planned', 'previous', 'background']);
 const MODALITIES = new Set(['fact', 'forecast', 'opinion']);
 
 export function parseProvenance(tagText: string): Provenance | string {
@@ -36,6 +36,11 @@ export function parseProvenance(tagText: string): Provenance | string {
   if (!STATUSES.has(status)) return `unknown status "${status}"`;
   if (!MODALITIES.has(modality)) return `unknown modality "${modality}"`;
   return { domain, source, status, modality };
+}
+
+/** A fact's words, without its tags. */
+export function withoutTags(fact: string): string {
+  return fact.replace(TAGS, '').trim();
 }
 
 /** Every bullet in a sauce file is a fact and must carry valid tags. */

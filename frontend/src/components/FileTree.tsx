@@ -3,7 +3,7 @@ import { ChevronDown, ChevronRight, FileText, Folder } from 'lucide-react';
 import type { ProjectFileNode } from '@skai/shared';
 
 /** Folders that start closed: they fill up fast and are rarely what the author wants first. */
-const COLLAPSED = new Set(['trace', 'author', 'snapshots', 'output', 'assistant/agents', 'assistant/runs', 'assistant/changesets', 'assistant/chat', 'assistant/audio', 'assistant/coaching', 'assistant/regression']);
+const COLLAPSED = new Set(['trace', 'author', 'snapshots', 'output', 'assistant/agents', 'assistant/runs', 'assistant/changesets', 'assistant/chat', 'assistant/audio', 'assistant/coaching', 'assistant/regression', 'assistant/previous', 'assistant/sequel']);
 
 export function FileTree({
   nodes,

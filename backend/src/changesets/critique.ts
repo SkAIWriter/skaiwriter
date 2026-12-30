@@ -50,6 +50,8 @@ export interface CritiqueContext {
   kept: KeptItem[];
   /** The step's shared project material (changesets/material.ts): fields, intents, kept text, sauce, the committed draft. */
   material: string;
+  /** A sequel's earlier chapters, which Continuity can open (spec §10.13). */
+  earlierChapters?: FileMap;
 }
 
 export interface CriticRun {
@@ -87,12 +89,13 @@ export async function runCritics(ctx: CritiqueContext, prior: Finding[]): Promis
   const others = sortPaths(Object.keys(ctx.draft).filter((p) => !(p in changed)));
   const changedBlock = renderFiles('Changed draft files', changed);
   const othersBlock = `## Other draft files (unchanged)\n\n${others.join('\n') || '(none)'}`;
+  const earlier = ctx.earlierChapters && Object.keys(ctx.earlierChapters).length ? ctx.earlierChapters : undefined;
   const closedPrior = new Set<number>();
   const notes: Finding[] = [];
 
   // Findings keep a fixed order (Continuity, then each critic, then mechanical checks),
   // because the Drafter rebuts them by index.
-  const run = async (agent: string, brief: string[], withMaterial = true): Promise<Finding[]> => {
+  const run = async (agent: string, brief: string[], withMaterial = true, library?: FileMap): Promise<Finding[]> => {
     const p = renderPrior(prior, agent);
     const out = await runAgent({
       store: ctx.store,
@@ -103,6 +106,7 @@ export async function runCritics(ctx: CritiqueContext, prior: Finding[]): Promis
       schema: CheckOut,
       brief: [...brief, p.text, 'Return an empty findings list when there is nothing a reader would notice.'].filter(Boolean).join('\n\n'),
       context: withMaterial ? ctx.material : undefined,
+      library,
     });
     for (const r of out.output.prior) if (!r.open && p.indices.includes(r.index)) closedPrior.add(r.index);
     return out.output.findings.map((f) => ({ agent, severity: f.severity, text: f.text, resolved: false, escalated: false }));
@@ -131,12 +135,13 @@ export async function runCritics(ctx: CritiqueContext, prior: Finding[]): Promis
     run('continuity', [
       '# Task: check the changed draft against sauce',
       'Report contradictions and inconsistencies in the changed files, judged for this genre and audience.',
+      earlier ? 'This work is a sequel: check the changed files against the previous book too, opening the chapters they touch on. Report as an issue anything a reader of that book would know to be wrong, quoting its words.' : '',
       ctx.kept.length
         ? 'Also check the keep-exact list: wherever the changed files use a kept item, it must appear exactly as written. Report any altered, trimmed or paraphrased kept text as an issue, quoting the item.'
         : '',
       'Sauce, the keep-exact list and the rest of the draft are in the project material above.',
       changedBlock,
-    ]),
+    ], true, earlier),
   ];
 
   for (const critic of await activeCritics(ctx.store)) {

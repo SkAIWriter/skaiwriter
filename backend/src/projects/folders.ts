@@ -78,6 +78,20 @@ export const COVER_STATE = `${COVERS_DIR}/state.json`;
 /** Art painted for covers, `<id>.<ext>` beside `<id>.json`; kept even when its run fails, so it is never paid for twice. */
 export const COVER_ART_DIR = `${COVERS_DIR}/art`;
 
+/** The book a sequel follows (spec §10.13): `book-<n>/` holds its chapters, never rewritten; beside them, what the setup worked out. */
+export const PREVIOUS_DIR = `${ASSISTANT_DIR}/previous`;
+export const BOOKS_FILE = `${PREVIOUS_DIR}/books.json`;
+export const PREVIOUS_ENDING = `${PREVIOUS_DIR}/ending.md`;
+export const PREVIOUS_RULES = `${PREVIOUS_DIR}/instructions.md`;
+export const PREVIOUS_IDEAS = `${PREVIOUS_DIR}/ideas.md`;
+export const PREVIOUS_LEFT_OUT = `${PREVIOUS_DIR}/left-out.md`;
+/** Every fact taken from the previous book, with the passage that shows it. */
+export const PREVIOUS_EVIDENCE = `${PREVIOUS_DIR}/evidence.md`;
+/** The author's own writing from the previous project, for the Voice benchmark: a JSON list of texts. */
+export const PREVIOUS_VOICE = `${PREVIOUS_DIR}/voice.json`;
+/** A sequel's setup while it lasts: the old sauce still to judge, the judgements, and finished model calls. Removed when the author finishes it. */
+export const SEQUEL_DIR = `${ASSISTANT_DIR}/sequel`;
+
 export const SPANS_FILE = `${TRACE_DIR}/spans.jsonl`;
 
 /** One-off secondary outputs, stamped with their source version and never updated (spec §3, §14.1 #3). */

@@ -13,6 +13,7 @@ import { EbookError } from '../build/ebook';
 import { PublishError } from '../build/publish';
 import { ProfileError } from '../build/profiles';
 import { ProvenanceError } from '../changesets/provenance';
+import { SequelError } from '../producer/sequelState';
 import { SpeechError } from '../producer/speech';
 import { ListenError, ListenNotFoundError } from '../producer/listen';
 import { ImageError, ImageNotFoundError } from '../projects/pictures';
@@ -44,6 +45,7 @@ function statusFor(err: unknown): number {
     err instanceof ProfileError ||
     err instanceof ProvenanceError ||
     err instanceof SpeechError ||
+    err instanceof SequelError ||
     err instanceof ListenError ||
     err instanceof ImageError ||
     err instanceof PronunciationFileError ||

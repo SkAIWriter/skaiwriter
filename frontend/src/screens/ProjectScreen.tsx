@@ -24,6 +24,7 @@ import { useRememberedFlag, useRememberedNumber } from '../lib/remembered';
 import { ResizeHandle } from '../components/ResizeHandle';
 import { SearchButton, SearchDialog, type SearchState } from '../components/SearchDialog';
 import type { FindTarget } from '../lib/findText';
+import { SequelSetup } from '../components/SequelSetup';
 import { ProjectHome } from '../components/ProjectHome';
 
 const MERGE_VIEW = '::merge';
@@ -140,6 +141,8 @@ export function ProjectScreen() {
     );
   }
   const p = project.data;
+  // A sequel's home page is its setup, and the chat waits, until the author finishes it (spec §10.13).
+  const settingUp = p?.meta.sequel?.settingUp ?? false;
   // The project's own name, never the working title: a copy keeps the title, so two projects looked alike.
   const name = p?.id.split('/').pop() ?? '…';
   const workingTitle = p?.meta.fields.workingTitle?.trim();
@@ -204,7 +207,8 @@ export function ProjectScreen() {
             />
           )}
           {view === AGENTS_VIEW && <AgentsPanel pid={pid} onOpenFile={openFile} />}
-          {p && view === HOME_VIEW && (
+          {p && view === HOME_VIEW && settingUp && <SequelSetup pid={pid} onDone={() => { setChatOpen(true); void project.refetch(); void tree.refetch(); }} />}
+          {p && view === HOME_VIEW && !settingUp && (
             <ProjectHome
               pid={pid}
               project={p}
@@ -217,7 +221,7 @@ export function ProjectScreen() {
           )}
           {!view.startsWith('::') && <FileEditor pid={pid} path={view} find={found?.path === view ? found : undefined} current={inCurrent && tree.data && findNode(tree.data, inCurrent) ? inCurrent : null} onOpenMerge={() => setView(MERGE_VIEW)} onOpenFile={openFile} />}
         </main>
-        {chatOpen ? (
+        {settingUp ? null : chatOpen ? (
           <>
           <ResizeHandle
             label="Producer chat width"

@@ -9,20 +9,21 @@ import { loadPrices, priceFor, usdFor } from '../trace/prices';
 import { imageModels } from '../providers/image';
 import { activeCritics, MAX_REVISION_ROUNDS } from './critique';
 import { picturesOnly, STYLE_FILE } from './mergeBriefs';
+import { previousMaterialNow } from './previousBook';
 import { ChangeSetError, readPending } from './service';
 
 /* ------------------------------------------------------------------ */
 /* Estimate                                                            */
 /* ------------------------------------------------------------------ */
 
-const CHARS_PER_TOKEN = 4;
+export const CHARS_PER_TOKEN = 4;
 const BRIEF_OVERHEAD_TOKENS = 4000;
 const OUTPUT_PER_INTENT_TOKENS = 3000;
 /** For the estimate: a new chapter, and how many intents usually make one. */
 const CHAPTER_TOKENS = 6000;
 const INTENTS_PER_NEW_CHAPTER = 4;
 
-interface PlannedCall {
+export interface PlannedCall {
   agent: string;
   /** Prompt tokens beyond the shared material. */
   input: number;
@@ -105,7 +106,7 @@ async function plannedCalls(store: ProjectStore, intents: Intent[], scenario: Sc
     calls.push({ agent: 'fact-checker', input: 8000, material: false, output: 1500 });
   }
   calls.push({ agent: 'producer', input: intentT + 3000, material: false, output: 1500 });
-  return { calls, materialT: sauceT + draftT };
+  return { calls, materialT: sauceT + draftT + tokens(await previousMaterialNow(store)) };
 }
 
 /**
@@ -130,7 +131,7 @@ async function squashCalls(store: ProjectStore, intents: Intent[], scope: MergeP
 }
 
 /** Price the calls. The shared material is written to each model's cache once and read after that. */
-async function priceCalls(store: ProjectStore, calls: PlannedCall[], materialT: number, cached: boolean) {
+export async function priceCalls(store: ProjectStore, calls: PlannedCall[], materialT: number, cached: boolean) {
   const prices = loadPrices();
   const warm = new Set<string>();
   let usd = 0;

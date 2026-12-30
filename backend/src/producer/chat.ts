@@ -17,6 +17,7 @@ import { PronunciationFileError, readPronunciation, renderPronunciation, writePr
 import { researchFormatInBackground } from './formatResearch';
 import { readStyle, saveStyle } from './images';
 import { listProfiles, saveProfile } from '../build/profiles';
+import { previousBooks, previousChapters, previousMaterial, previousPapers, requireSetUp } from '../changesets/previousBook';
 import { chatMemory, describePasted, PASTE_CHARS, savePasted, THIS_MESSAGE } from './chatHistory';
 
 /** Sauce under this size goes into the chat brief in full; larger sauce is listed by file. */
@@ -165,7 +166,7 @@ export async function readChat(store: ProjectStore): Promise<ChatMessage[]> {
     .map((l) => ChatMessageSchema.parse(JSON.parse(l)));
 }
 
-async function appendChat(store: ProjectStore, msg: ChatMessage): Promise<void> {
+export async function appendChat(store: ProjectStore, msg: ChatMessage): Promise<void> {
   await store.appendAssistant(PRODUCER_CHAT, `${JSON.stringify(msg)}\n`);
 }
 
@@ -177,6 +178,7 @@ function renderMeta(meta: ProjectMeta): string {
 
 export async function sendChat(store: ProjectStore, text: string): Promise<ChatTurn> {
   requireModelKey();
+  await requireSetUp(store);
   const authorRef = await store.recordAuthorInput('chat', text.slice(0, 40), `${text}\n`);
   const pastedNow = await savePasted(store, text);
   let author: ChatMessage = { role: 'author', text, at: new Date().toISOString(), intentIds: [], ...(pastedNow ? { pasted: pastedNow } : {}) };
@@ -202,6 +204,7 @@ export async function sendChat(store: ProjectStore, text: string): Promise<ChatT
   });
 
   const style = await readStyle(store);
+  const notes = (await previousBooks(store)).notes;
   const profiles = await listProfiles(store);
   const pendingIntents = pending?.intents.filter((i) => !i.dropped) ?? [];
   const brief = [
@@ -219,6 +222,7 @@ export async function sendChat(store: ProjectStore, text: string): Promise<ChatT
       .map((a) => `- ${a.name} (${a.role}${a.active ? '' : ', inactive'}): ${a.objective}\n  Settings: ${describeSettings(a.settings, a.resolved)}${a.overridden.length ? ` (changed here: ${a.overridden.join(', ')})` : ''}. ${a.capabilities.effort ? `Effort is ${a.capabilities.effort}.` : 'Effort is ignored.'} ${a.capabilities.note}`)
       .join('\n')}`,
     memory.summary ? `## Earlier in this conversation (summarized)\n\nThe conversation's earlier turns, in your own summary; the later turns follow as messages.\n\n${memory.summary}` : '',
+    notes.length ? `## The author's notes from the previous project\n\nTheir own notes for this book; nothing in them has happened. Read one before you discuss it, and name it in \`pasted\` in an intent that works from it.\n\n${notes.map((n) => `- ${n.ref} (${n.name})`).join('\n')}` : '',
     pastedBrief(memory.pasted, pastedNow),
     `## The author's new message\n\n${text}`,
     'Do not repeat intents already pending. If this message refines a pending intent, capture the refinement as a new intent that names the one it refines.',
@@ -228,7 +232,10 @@ export async function sendChat(store: ProjectStore, text: string): Promise<ChatT
 
   // Pasted texts folded out of the messages can be read in full before answering.
   const folded = memory.pasted.filter((p) => !p.inHistory);
-  const library = folded.length ? Object.fromEntries(await Promise.all(folded.map(async (p) => [p.text.ref, (await store.readOptional(p.text.ref)) ?? ''] as const))) : undefined;
+  const foldedTexts = Object.fromEntries(await Promise.all(folded.map(async (p) => [p.text.ref, (await store.readOptional(p.text.ref)) ?? ''] as const)));
+  // A sequel's Producer knows the previous book, and can open its chapters, the unused ideas and the author's notes (spec §10.13).
+  const earlierBook = await previousMaterial(store, { traceId });
+  const library = { ...foldedTexts, ...(earlierBook ? { ...(await previousPapers(store)), ...(await previousChapters(store)) } : {}) };
 
   const result = await runAgent({
     store,
@@ -238,7 +245,7 @@ export async function sendChat(store: ProjectStore, text: string): Promise<ChatT
     schema: ProducerChatOut,
     brief,
     // Sauce changes only at a commit, so it is the cached part of every chat turn.
-    context: sauceSize <= FULL_SAUCE_CHARS ? renderFiles('Sauce', sauce) : undefined,
+    context: [earlierBook, sauceSize <= FULL_SAUCE_CHARS ? renderFiles('Sauce', sauce) : ''].filter(Boolean).join('\n\n') || undefined,
     history: memory.history,
     library,
     partner: 'maverick',
@@ -251,7 +258,7 @@ export async function sendChat(store: ProjectStore, text: string): Promise<ChatT
     author = { ...author, pasted };
     await markPasted(store, author);
   }
-  const pastedRefs = new Set([...memory.pasted.map((p) => p.text.ref), ...(pasted ? [pasted.ref] : [])]);
+  const pastedRefs = new Set([...notes.map((n) => n.ref), ...memory.pasted.map((p) => p.text.ref), ...(pasted ? [pasted.ref] : [])]);
   // Pages the Producer searched for this reply; intents it captured from it carry them.
   const webSources = result.searched?.sources ?? [];
 

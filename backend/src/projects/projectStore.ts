@@ -198,7 +198,7 @@ export class ProjectStore {
    * Record something the human provided. Always a new file; nothing in
    * author/ is ever changed or deleted. Returns the project-relative path.
    */
-  async recordAuthorInput(kind: 'chat' | 'edits' | 'uploads' | 'fields' | 'voice' | 'images' | 'builds' | 'covers', label: string, content: string, ext = 'md'): Promise<string> {
+  async recordAuthorInput(kind: 'chat' | 'edits' | 'uploads' | 'fields' | 'voice' | 'images' | 'builds' | 'covers' | 'sequel', label: string, content: string, ext = 'md'): Promise<string> {
     const base = `${AUTHOR_DIR}/${kind}/${stamp()}-${slug(label)}`;
     for (let i = 0; ; i++) {
       const rel = `${base}${i ? `-${i}` : ''}.${ext}`;

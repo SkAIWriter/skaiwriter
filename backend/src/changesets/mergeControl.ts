@@ -1,3 +1,4 @@
+import { requireSetUp } from './previousBook';
 import { randomUUID } from 'node:crypto';
 import { requireModelKey } from '../agents/modelKey';
 import { hasRounds,
@@ -39,6 +40,7 @@ const log = createLogger('Merge');
  * the author set is reached, then waits for approval (or accepts, when asked and nothing is open).
  */
 export async function performMergeAction(store: ProjectStore, req: MergeActionRequest): Promise<MergeRecord> {
+  await requireSetUp(store);
   await withPending(store, async () => {
     const cs = await readPending(store);
     const from = mergeStateOf(cs, store.projectId);

@@ -1,6 +1,7 @@
+import { z } from 'zod';
 import type { Intent } from '@skai/shared';
 import type { ProjectStore } from '../projects/projectStore';
-import { AUTHOR_DIR, CHANGESET_ARCHIVE_DIR } from '../projects/folders';
+import { AUTHOR_DIR, CHANGESET_ARCHIVE_DIR, PREVIOUS_VOICE } from '../projects/folders';
 import { listKept } from '../projects/keepExact';
 
 /** How much of the author's own writing the Voice agent sees. */
@@ -36,6 +37,10 @@ export async function loadAuthorCorpus(store: ProjectStore, pendingIntents: Inte
     }
   }
   for (const i of intents) for (const v of i.verbatim) pieces.push({ at: i.createdAt, text: v, ref: i.authorRef });
+
+  // A sequel starts with their writing from the previous book, used after anything newer.
+  const earlier = await store.readOptional(PREVIOUS_VOICE);
+  if (earlier !== null) for (const text of z.array(z.string()).parse(JSON.parse(earlier))) pieces.push({ at: '', text, ref: PREVIOUS_VOICE });
 
   // Most recent first, within the budget.
   pieces.sort((a, b) => b.at.localeCompare(a.at));

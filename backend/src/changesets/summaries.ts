@@ -93,6 +93,16 @@ export async function chapterSummaries(store: ProjectStore, draft: FileMap, run:
   return out;
 }
 
+/** The summaries already written for these texts, for an estimate: it asks no model. */
+export async function summariesWritten(store: ProjectStore, draft: FileMap): Promise<FileMap> {
+  const out: FileMap = {};
+  for (const [path, text] of Object.entries(draft)) {
+    const cached = await store.readOptional(joinPath(SUMMARIES_DIR, `${hashOf(text)}.md`));
+    if (cached !== null) out[path] = cached;
+  }
+  return out;
+}
+
 /** The draft as an index: every chapter, its length and its summary. It goes in the material. */
 export function renderDraftIndex(title: string, draft: FileMap, summaries: FileMap): string {
   const names = sortPaths(Object.keys(draft));
