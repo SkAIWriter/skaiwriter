@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ComponentProps, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ComponentProps, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import { AlertTriangle, Bot, House, Settings, ChevronDown, ChevronRight, Eye, GitPullRequestArrow, Loader2, MessageSquare } from 'lucide-react';
@@ -22,6 +22,8 @@ import { ViewpointDialog } from '../components/ViewpointDialog';
 import { Badge, Button, Dialog, ErrorNote, usd } from '../components/ui';
 import { useRememberedFlag, useRememberedNumber } from '../lib/remembered';
 import { ResizeHandle } from '../components/ResizeHandle';
+import { SearchButton, SearchDialog, type SearchState } from '../components/SearchDialog';
+import type { FindTarget } from '../lib/findText';
 import { ProjectHome } from '../components/ProjectHome';
 
 const MERGE_VIEW = '::merge';
@@ -58,6 +60,10 @@ export function ProjectScreen() {
   useNewerOnOpen(pid, () => setGitHubOpen(true));
   const [viewpointOpen, setViewpointOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const openSearch = useCallback(() => setSearchOpen(true), []);
+  const [searched, setSearched] = useState<SearchState>({ words: '', older: false });
+  const [found, setFound] = useState<(FindTarget & { path: string }) | null>(null);
   const client = useMemo(() => mergeClient(pid), [pid]);
 
   const project = useQuery({
@@ -107,6 +113,8 @@ export function ProjectScreen() {
   // Opening a project shows its home page; with no draft yet, the Producer opens beside it.
   useEffect(() => {
     setView(CHOOSING);
+    setSearched({ words: '', older: false });
+    setFound(null);
   }, [pid]);
   const version = project.data?.latestVersion;
   useEffect(() => {
@@ -147,6 +155,7 @@ export function ProjectScreen() {
                 <AlertTriangle size={14} /> Needs {p.missingFields.length} field{p.missingFields.length > 1 ? 's' : ''}
               </Button>
             )}
+            {p && <SearchButton onOpen={openSearch} />}
             <JobsMenu pid={pid} onOpenFile={openFile} />
             {p && <GitHubFlag pid={pid} onOpen={() => setGitHubOpen(true)} />}
             {p && <CostMeter project={p} onOpen={() => setSettingsOpen(true)} />}
@@ -206,7 +215,7 @@ export function ProjectScreen() {
               onAskProducer={askProducer}
             />
           )}
-          {!view.startsWith('::') && <FileEditor pid={pid} path={view} current={inCurrent && tree.data && findNode(tree.data, inCurrent) ? inCurrent : null} onOpenMerge={() => setView(MERGE_VIEW)} onOpenFile={openFile} />}
+          {!view.startsWith('::') && <FileEditor pid={pid} path={view} find={found?.path === view ? found : undefined} current={inCurrent && tree.data && findNode(tree.data, inCurrent) ? inCurrent : null} onOpenMerge={() => setView(MERGE_VIEW)} onOpenFile={openFile} />}
         </main>
         {chatOpen ? (
           <>
@@ -248,6 +257,19 @@ export function ProjectScreen() {
         >
           <p className="text-sm">Your merge is complete. {saved.notice}</p>
         </Dialog>
+      )}
+      {searchOpen && (
+        <SearchDialog
+          pid={pid}
+          state={searched}
+          onChange={setSearched}
+          onOpenHit={(path, hit) => {
+            setFound((f) => (hit ? { path, from: hit.from, text: hit.text, seq: (f?.seq ?? 0) + 1 } : null));
+            setView(path);
+            setSearchOpen(false);
+          }}
+          onClose={() => setSearchOpen(false)}
+        />
       )}
       {settingsOpen && p && <ProjectSettings pid={pid} project={p} onClose={() => setSettingsOpen(false)} />}
       {gitHubOpen && <GitHubDialog pid={pid} onClose={() => setGitHubOpen(false)} />}

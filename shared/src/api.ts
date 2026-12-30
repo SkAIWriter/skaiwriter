@@ -336,6 +336,42 @@ export interface AuthorshipReport {
   reconstructed: number[];
 }
 
+/* ---------- Search (spec §10.12) ---------- */
+
+/** Where a found file belongs, in the order the results are shown. */
+export const SEARCH_GROUPS = ['draft', 'sauce', 'notes', 'other', 'older'] as const;
+export type SearchGroup = (typeof SEARCH_GROUPS)[number];
+
+/** One place the words were found, with a little of the text either side. */
+export interface SearchHit {
+  /** Where the found words start in the file's text, so the editor can go there. */
+  from: number;
+  before: string;
+  /** The words exactly as the file has them. */
+  text: string;
+  after: string;
+}
+
+export interface SearchFile {
+  path: string;
+  group: SearchGroup;
+  /** The file's name without its folder, or, for something the author said, its first words. */
+  name: string;
+  /** When the author gave it, for notes; null for other files. */
+  at: string | null;
+  /** The version, for a draft file. */
+  version: number | null;
+  /** Every place in the file; `hits` holds the first of them. Zero when only the name matches. */
+  total: number;
+  hits: SearchHit[];
+}
+
+export interface SearchResults {
+  files: SearchFile[];
+  /** Every place found, in all files. */
+  total: number;
+}
+
 /* ---------- Listen and edit (spec §10.1) ---------- */
 
 /** What a listen-and-edit session of one draft file will cost before it starts. */

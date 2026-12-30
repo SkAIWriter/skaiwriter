@@ -600,6 +600,16 @@ A draft document of an older version that is still in the current one, by name, 
 - The project settings hold the reading style, in the author's words, and the word said before a chapter's heading ("Chapter" by default, so "# One" is read "Chapter One"). The word is used only for files whose name starts with it.
 - OpenAI's voice is a realtime model, because OpenAI ends its speech models on 2027-01-06. ElevenLabs is used instead when it has a key; it takes no reading style.
 
+### 10.12 Search
+
+*Added 2026-12-30 (A.26).*
+
+- **Search** in the top bar, or ⌘K (Ctrl+K), searches the open project for exact words, ignoring capitals, accents, the kind of quotes and dashes, and spacing. It calls no model and costs nothing.
+- Results are links, grouped: the current draft, sauce, what the author said and uploaded (newest first), and other project files. A file is also found by its name.
+- Older versions of the draft and saved edits are searched only when the author ticks a box. SkAIWriter's working files (agent runs, traces, snapshots) and the Producer's side of the chat are not searched.
+- A click opens the file with the words selected. The last search stays while the project is open.
+- A chapter with an edit waiting to merge is searched with that edit, as the editor shows it. Typing that was never added as an intent exists only in the browser, and is not searched.
+
 ## 11. Tracing and cost
 
 Every API call a project makes is recorded in its trace folder in OpenTelemetry (OTEL) format, alongside a running estimate of the AI cost incurred on the project.
@@ -1029,3 +1039,7 @@ This appendix reproduces everything the author wrote during the design conversat
 > does the whole book read aloud work incrementally? I think it is dropping sentences sometimes. does it introduce chapters or pause between sections? does it have any instructions to the agent about reading style? hwo to pronounce things?
 
 > for for $30... so no way to keep the cost down with gpt-realtime?
+
+### A.26 Search
+
+> give me a global search that lists clickable links

@@ -6,6 +6,7 @@ import { EditorView } from '@codemirror/view';
 import { api } from '../api/client';
 import { Badge, Button, ErrorNote } from './ui';
 import { readUnsaved, writeUnsaved } from '../lib/drafts';
+import { locate, type FindTarget } from '../lib/findText';
 import { AudioPlayer } from './AudioPlayer';
 import { ReadAloud, SpeedPicker, useRememberedSpeed } from './ReadAloud';
 import { ListenEdit } from './ListenEdit';
@@ -37,6 +38,8 @@ interface EditorProps {
   path: string;
   /** For a document of an older version: the same document in the current one, when it is still there. */
   current: string | null;
+  /** Words to show, chosen in a search. */
+  find?: FindTarget;
   onOpenMerge: () => void;
   onOpenFile: (path: string) => void;
 }
@@ -96,7 +99,7 @@ function AudioFileView({ pid, path }: { pid: string; path: string }) {
   );
 }
 
-function TextFileEditor({ pid, path, current, onOpenMerge, onOpenFile }: EditorProps) {
+function TextFileEditor({ pid, path, current, find, onOpenMerge, onOpenFile }: EditorProps) {
   const [comparing, setComparing] = useState(false);
   const qc = useQueryClient();
   const file = useQuery({ queryKey: ['file', pid, path], queryFn: () => api.file(pid, path) });
@@ -107,6 +110,8 @@ function TextFileEditor({ pid, path, current, onOpenMerge, onOpenFile }: EditorP
   // Markdown reads formatted; files the author can edit open for editing, others for reading.
   const [reading, setReading] = useState<boolean | null>(null);
   const editor = useRef<ReactCodeMirrorRef>(null);
+  const [view, setView] = useState<EditorView | null>(null);
+  const shown = useRef(0);
   const [picture, setPicture] = useState<{ id?: string } | null>(null);
   const openPicture = useCallback((id: string) => setPicture({ id }), []);
   const thumbnails = usePictureThumbnails(pid, openPicture);
@@ -123,6 +128,19 @@ function TextFileEditor({ pid, path, current, onOpenMerge, onOpenFile }: EditorP
     setReading(null);
     setComparing(false);
   }, [pid, path]);
+
+  // A search result opens the text itself, not the formatted page, so the words can be selected.
+  const loaded = file.data !== undefined;
+  useEffect(() => {
+    if (!find || !loaded || shown.current === find.seq) return;
+    setReading(false);
+    if (!view?.dom.isConnected) return;
+    shown.current = find.seq;
+    const from = locate(view.state.doc.toString(), find);
+    if (from === null) return;
+    view.dispatch({ selection: { anchor: from, head: from + find.text.length }, effects: EditorView.scrollIntoView(from, { y: 'center' }) });
+    view.focus();
+  }, [find, loaded, view]);
 
   const base = file.data ? (file.data.pendingEdit ?? file.data.content) : '';
   const value = text ?? base;
@@ -256,6 +274,7 @@ function TextFileEditor({ pid, path, current, onOpenMerge, onOpenFile }: EditorP
         ) : (
         <CodeMirror
           ref={editor}
+          onCreateEditor={setView}
           value={value}
           height="100%"
           extensions={editorExtensions}

@@ -6,13 +6,18 @@ import { canvasEditMode, FolderRuleError, type ProjectStore } from './projectSto
 import { SAUCE_DIR } from './folders';
 import { inPublication } from './publication';
 
+/** Files with a canvas edit waiting to merge, and where the edited text is. The canvas shows that text, not the saved file. */
+export async function waitingEdits(store: ProjectStore): Promise<Map<string, string>> {
+  const waiting = (await readPending(store))?.intents.filter((i) => i.source === 'canvas' && i.path && !i.dropped) ?? [];
+  // The first for a file wins, as in the canvas.
+  return new Map(waiting.reverse().map((i) => [i.path ?? '', i.authorRef]));
+}
 
 export async function readCanvasFile(store: ProjectStore, path: string): Promise<CanvasFile> {
   const p = normalizePath(path);
   const content = await store.read(p);
-  const cs = await readPending(store);
-  const intent = cs?.intents.find((i) => i.source === 'canvas' && i.path === p && !i.dropped);
-  const pendingEdit = intent ? await store.readOptional(intent.authorRef) : null;
+  const ref = (await waitingEdits(store)).get(p);
+  const pendingEdit = ref ? await store.readOptional(ref) : null;
   return { path: p, content, editMode: canvasEditMode(p), pendingEdit, inPublication: await inPublication(store, p) };
 }
 

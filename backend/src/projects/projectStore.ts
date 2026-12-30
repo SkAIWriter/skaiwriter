@@ -51,7 +51,7 @@ function stamp(): string {
 }
 
 /** The time a `stamp()` at the start of a file name stands for, or null. */
-function stampTime(name: string): string | null {
+export function stampTime(name: string): string | null {
   const m = /^(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z/.exec(name);
   return m ? `${m[1]}T${m[2]}:${m[3]}:${m[4]}.${m[5]}Z` : null;
 }
