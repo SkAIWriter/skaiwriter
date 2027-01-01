@@ -1,5 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react';
-import { versionName } from '@skai/shared';
+import { versionName, type UnsavedTexts } from '@skai/shared';
 
 /** Where a version's draft files are. */
 export const draftFolder = (version: number) => `output/${versionName(version)}/draft`;
@@ -88,6 +88,12 @@ function unsavedList(pid: string): string {
   } catch {
     return '';
   }
+}
+
+/** Every unsaved text in this project, by file. */
+export function unsavedTexts(pid: string): UnsavedTexts {
+  const paths = unsavedList(pid).split('\n').filter(Boolean);
+  return Object.fromEntries(paths.map((path) => [path, readUnsaved(pid, path) ?? '']));
 }
 
 /** Paths in this project with unsaved text, for the file tree. */

@@ -609,7 +609,7 @@ A draft document of an older version that is still in the current one, by name, 
 - Results are links, grouped: the current draft, sauce, what the author said and uploaded (newest first), and other project files. A file is also found by its name.
 - Older versions of the draft and saved edits are searched only when the author ticks a box. SkAIWriter's working files (agent runs, traces, snapshots) and the Producer's side of the chat are not searched.
 - A click opens the file with the words selected. The last search stays while the project is open.
-- A chapter with an edit waiting to merge is searched with that edit, as the editor shows it. Typing that was never added as an intent exists only in the browser, and is not searched.
+- A chapter with an edit waiting to merge is searched with that edit, as the editor shows it. Typing not yet added as an intent exists only in the browser, so the page sends it with the search, and it is searched in place of the file's saved text.
 
 ### 10.13 Sequels
 

@@ -1,4 +1,4 @@
-import { sortPaths, type SearchFile, type SearchGroup, type SearchHit, type SearchResults } from '@skai/shared';
+import { sortPaths, type SearchFile, type SearchGroup, type SearchHit, type SearchResults, type UnsavedTexts } from '@skai/shared';
 import { joinPath } from '../storage/types';
 import { mapLimit } from '../concurrency';
 import { AGENTS_DIR, ASSISTANT_DIR, AUTHOR_DIR, COACHING_DIR, DERIVED_DIR, KEEP_EXACT_DIR, LISTEN_DIR, PREVIOUS_DIR, PDF_PROFILES_DIR, SAUCE_DIR, VERSION_DRAFT, VIEWPOINTS_DIR, versionDir } from './folders';
@@ -96,17 +96,17 @@ async function placesOf(store: ProjectStore, older: boolean): Promise<Place[]> {
   return places;
 }
 
-export async function searchProject(store: ProjectStore, query: string, older: boolean): Promise<SearchResults> {
+export async function searchProject(store: ProjectStore, query: string, older: boolean, unsaved: UnsavedTexts = {}): Promise<SearchResults> {
   const words = fold(query.trim()).text;
   if (!words) return { files: [], total: 0 };
-  // Searched as the canvas shows it: with the edit that is waiting to merge, when there is one.
+  // Searched as the canvas shows it: with the author's unsaved typing, or else the edit that is waiting to merge.
   const waiting = await waitingEdits(store);
   const named = (s: string) => fold(s).text.replace(/[-_]/g, ' ');
   const found = await mapLimit(await placesOf(store, older), READS_AT_ONCE, async ({ path, group, version }): Promise<SearchFile | null> => {
     const file = path.split('/').pop() ?? path;
     const at = stampTime(file);
     const edit = waiting.get(path);
-    const text = (edit && (await store.readOptional(edit))) || ((await store.readOptional(path)) ?? '');
+    const text = unsaved[path] ?? ((edit && (await store.readOptional(edit))) || ((await store.readOptional(path)) ?? ''));
     const { total, hits } = hitsIn(text, words);
     // A note's file name is only its first words, which the text already has.
     if (!total && (at || group === 'older' || !named(file).includes(named(query.trim())))) return null;

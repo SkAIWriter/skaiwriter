@@ -18,7 +18,7 @@ import { cancelJob, listJobs } from '../projects/jobs';
 import { NotFoundError } from './errors';
 
 const PathQuery = z.object({ path: z.string().min(1) });
-const SearchQuery = z.object({ q: z.string().trim().min(1).max(200), older: z.enum(['true', 'false']).default('false') });
+const SearchBody = z.object({ words: z.string().trim().min(1).max(200), older: z.boolean().default(false), unsaved: z.record(z.string(), z.string()).default({}) });
 const SaveBody = z.object({ path: z.string().min(1), content: z.string() });
 const ChatBody = z.object({ text: z.string().trim().min(1) });
 const UploadBody = z.object({ filename: z.string().min(1), content: z.string(), note: z.string().default('') });
@@ -63,9 +63,10 @@ export function registerProjectRoutes(app: FastifyInstance, workspace: Workspace
 
   app.get<P>('/api/projects/:pid/tree', async (req) => (await store(req.params.pid)).tree());
 
-  app.get<P>('/api/projects/:pid/search', async (req) => {
-    const { q, older } = SearchQuery.parse(req.query);
-    return searchProject(await store(req.params.pid), q, older === 'true');
+  // A POST because it carries the page's unsaved text; it changes nothing.
+  app.post<P>('/api/projects/:pid/search', async (req) => {
+    const { words, older, unsaved } = SearchBody.parse(req.body);
+    return searchProject(await store(req.params.pid), words, older, unsaved);
   });
 
   app.get<P>('/api/projects/:pid/file', async (req) => readCanvasFile(await store(req.params.pid), PathQuery.parse(req.query).path));

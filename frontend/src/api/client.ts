@@ -41,6 +41,7 @@ import type {
   RegressionRun,
   NarrationSettings,
   SearchResults,
+  UnsavedTexts,
   FactGroup,
   SequelAction,
   SequelFacts,
@@ -120,7 +121,7 @@ export const api = {
     request<{ path: string; pid: string }>('POST', '/api/workspace/projects', { parent, fields }),
 
   project: (pid: string) => request<ProjectState>('GET', p(pid)),
-  search: (pid: string, words: string, older: boolean) => request<SearchResults>('GET', `${p(pid)}/search?${new URLSearchParams({ q: words, older: String(older) }).toString()}`),
+  search: (pid: string, words: string, older: boolean, unsaved: UnsavedTexts) => request<SearchResults>('POST', `${p(pid)}/search`, { words, older, unsaved }),
   saveFields: (pid: string, fields: ProjectFields, budget: { alertUsd: number; capUsd: number }, narration: NarrationSettings) =>
     request<{ meta: ProjectMeta; missingFields: MissingField[] }>('PUT', `${p(pid)}/fields`, { fields, budget, narration }),
   setInPublication: (pid: string, path: string, included: boolean) => request<{ ok: true }>('PUT', `${p(pid)}/publication`, { path, included }),

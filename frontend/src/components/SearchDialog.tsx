@@ -3,6 +3,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Search } from 'lucide-react';
 import { SEARCH_GROUPS, versionName, type SearchFile, type SearchGroup, type SearchHit } from '@skai/shared';
 import { api } from '../api/client';
+import { unsavedTexts } from '../lib/drafts';
 import { Badge, Button, Dialog, ErrorNote } from './ui';
 
 const GROUP_TITLES: Record<SearchGroup, string> = {
@@ -57,7 +58,7 @@ export function SearchDialog({ pid, state, onChange, onOpenHit, onClose }: { pid
   }, [words]);
   const search = useQuery({
     queryKey: ['search', pid, asked, older],
-    queryFn: () => api.search(pid, asked, older),
+    queryFn: () => api.search(pid, asked, older, unsavedTexts(pid)),
     enabled: asked !== '',
     placeholderData: keepPreviousData,
     // Always from the files as they are now: an edit or a merge may have changed them.
@@ -87,7 +88,7 @@ export function SearchDialog({ pid, state, onChange, onOpenHit, onClose }: { pid
       </div>
       <p role="status" className="text-xs text-muted">
         {!asked
-          ? 'Finds the exact words, ignoring capitals, accents and spacing. Typing you haven’t added as an intent is not searched.'
+          ? 'Finds the exact words, ignoring capitals, accents and spacing. Your unsaved typing is searched too.'
           : !found
             ? search.isFetching && 'Searching…'
             : found.files.length

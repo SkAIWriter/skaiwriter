@@ -366,6 +366,9 @@ export interface SearchFile {
   hits: SearchHit[];
 }
 
+/** Text typed in the browser and not yet saved, by file. The server sees it only when the page sends it. */
+export type UnsavedTexts = Record<string, string>;
+
 export interface SearchResults {
   files: SearchFile[];
   /** Every place found, in all files. */

@@ -52,6 +52,16 @@ describe('searching a project', () => {
     expect(await paths('doorknob')).toEqual([]);
   });
 
+  it('searches unsaved typing first, in place of the waiting edit and the saved text', async () => {
+    const path = 'output/v0002/draft/chapter-02.md';
+    await saveCanvasFile(store, path, 'The windowsill.\n');
+    const typed = 'The skylight.\n';
+    const find = async (q: string) => (await searchProject(store, q, false, { [path]: typed })).files.map((f) => [f.path, f.hits[0]?.from]);
+    expect(await find('skylight')).toEqual([[path, 4]]);
+    expect(await find('windowsill')).toEqual([]);
+    expect(await find('doorknob')).toEqual([]);
+  });
+
   it('finds a file by its name', async () => {
     expect((await searchProject(store, 'chapter 02', false)).files).toMatchObject([{ path: 'output/v0002/draft/chapter-02.md', total: 0, hits: [] }]);
   });

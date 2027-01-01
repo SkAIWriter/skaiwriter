@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { SearchResults } from '@skai/shared';
+import type { SearchResults, UnsavedTexts } from '@skai/shared';
 import { SearchDialog, type SearchState } from '../components/SearchDialog';
+import { writeUnsaved } from '../lib/drafts';
 import { locate } from '../lib/findText';
 
 const hit = (from: number) => ({ from, before: 'A red ', text: 'fox', after: ` number ${from}` });
@@ -14,8 +15,8 @@ const RESULTS: SearchResults = {
     { path: 'author/chat/x.md', group: 'notes', name: 'make the fox smarter', at: '2026-12-28T12:00:00.000Z', version: null, total: 1, hits: [hit(9)] },
   ],
 };
-const search = vi.fn(async (_pid: string, words: string, _older: boolean) => (words === 'fox' ? RESULTS : { files: [], total: 0 }));
-vi.mock('../api/client', () => ({ api: { search: (pid: string, words: string, older: boolean) => search(pid, words, older) } }));
+const search = vi.fn(async (_pid: string, words: string, _older: boolean, _unsaved: UnsavedTexts) => (words === 'fox' ? RESULTS : { files: [], total: 0 }));
+vi.mock('../api/client', () => ({ api: { search: (pid: string, words: string, older: boolean, unsaved: UnsavedTexts) => search(pid, words, older, unsaved) } }));
 
 const opened = vi.fn();
 function Page() {
@@ -26,6 +27,7 @@ const type = (words: string) => fireEvent.change(screen.getByLabelText('Words to
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.clearAllMocks();
 });
 
@@ -41,12 +43,20 @@ describe('search', () => {
     expect(opened).toHaveBeenCalledWith('output/v0002/draft/chapter-01.md', hit(6));
   });
 
+  it('sends typing that is not saved yet, for this project only', async () => {
+    writeUnsaved('p', 'output/v0002/draft/chapter-01.md', 'A badger.');
+    writeUnsaved('other', 'output/v0001/draft/x.md', 'Not this.');
+    render(<QueryClientProvider client={new QueryClient()}><Page /></QueryClientProvider>);
+    type('badger');
+    await waitFor(() => expect(search).toHaveBeenCalledWith('p', 'badger', false, { 'output/v0002/draft/chapter-01.md': 'A badger.' }));
+  });
+
   it('says when nothing was found, and that older versions were left out', async () => {
     render(<QueryClientProvider client={new QueryClient()}><Page /></QueryClientProvider>);
     type('heron');
     expect(await screen.findByText(/Nothing found for “heron”\. Older versions were not searched/)).toBeTruthy();
     fireEvent.click(screen.getByLabelText(/Also search older versions/));
-    await waitFor(() => expect(search).toHaveBeenLastCalledWith('p', 'heron', true));
+    await waitFor(() => expect(search).toHaveBeenLastCalledWith('p', 'heron', true, {}));
   });
 });
 
